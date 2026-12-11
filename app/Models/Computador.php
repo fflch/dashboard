@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Models;
+
+use App\Support\Patrimonio;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
+
+class Computador extends Model
+{
+    protected $table = 'computadores';
+
+    protected $fillable = [
+        'numpat', 'tipo', 'coditmmat', 'codpes', 'responsavel', 'vinculo', 'data_aquisicao', 'marca', 'modelo',
+        'samba_hostname', 'ultimo_login', 'sistema_operacional', 'antivirus',
+        'ip', 'mac', 'local', 'descricao_rede',
+    ];
+
+    protected $casts = [
+        'data_aquisicao' => 'date',
+        'ultimo_login' => 'datetime',
+    ];
+
+    /** Códigos de material (coditmmat) de notebooks no patrimônio USP */
+    public const ITENS_NOTEBOOK = [
+        12513,  // MICROCOMPUTADOR PORTÁTIL (NOTEBOOK)
+        162213, // NOTEBOOK
+        354384, // NOTEBOOK
+    ];
+
+    /** Códigos de material (coditmmat) de computadores de mesa */
+    public const ITENS_COMPUTADOR = [
+        9300,   // MICROCOMPUTADOR
+        45624,  // MICROCOMPUTADOR COMPATÍVEL IBM/PC/AT
+        51110,  // MICROCOMPUTADOR COMPATÍVEL IBM-PC
+        57100,  // MICROCOMPUTADOR COMPATÍVEL COM MACINTOSH
+        354341, // MICROCOMPUTADOR
+    ];
+
+    /** Vínculos do responsável. Cada pessoa tem um só: docente vence servidor (ex.: docente em chefia) */
+    public const VINCULOS = [
+        'docente' => 'Docentes',
+        'funcionario' => 'Funcionários',
+        'outro' => 'Outros',
+    ];
+
+    public static function tipoDoItem(int $coditmmat): string
+    {
+        return in_array($coditmmat, self::ITENS_NOTEBOOK) ? 'notebook' : 'computador';
+    }
+
+    /** Número de patrimônio no formato usado na USP: 8046589 -> 008.046589 */
+    public function getPatrimonioAttribute(): string
+    {
+        return Patrimonio::formatar($this->numpat);
+    }
+
+    /** Idade em anos completos desde a aquisição */
+    public function getIdadeAttribute(): ?int
+    {
+        return $this->data_aquisicao ? (int) $this->data_aquisicao->diffInYears(now()) : null;
+    }
+
+    public function getIdadeTextoAttribute(): string
+    {
+        return match (true) {
+            $this->idade === null => '—',
+            $this->idade < 1 => 'menos de 1 ano',
+            $this->idade === 1 => '1 ano',
+            default => "{$this->idade} anos",
+        };
+    }
+
+    public function getSemAntivirusAttribute(): bool
+    {
+        return $this->antivirus === null;
+    }
+
+    public function getSemLoginAttribute(): bool
+    {
+        return $this->ultimo_login === null;
+    }
+
+    /** Tem antivírus e já logou no domínio: equipamento realmente em uso */
+    public function getEmUsoAttribute(): bool
+    {
+        return !$this->sem_antivirus && !$this->sem_login;
+    }
+
+    /** Nem antivírus nem login no domínio da FFLCH: provavelmente fora de uso ou fora do controle */
+    public function getSemControleAttribute(): bool
+    {
+        return $this->sem_antivirus && $this->sem_login;
+    }
+}

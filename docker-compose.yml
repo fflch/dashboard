@@ -1,0 +1,102 @@
+services:
+  dashboard:
+    build: .
+    image: dashboard:latest
+    container_name: dashboard
+    ports:
+      - "8000:80"
+    depends_on:
+      - mariadb
+    networks:
+      - dashboard-network
+    volumes:
+      - ./:/var/www/html
+    environment:
+      HOME: /tmp
+    user: "${UID:-1000}:${GID:-1000}"
+
+  # Roda as tarefas agendadas (routes/console.php), ex.: computadores:sync às 03:00
+  scheduler:
+    image: dashboard:latest
+    container_name: dashboard_scheduler
+    restart: always
+    depends_on:
+      - dashboard
+      - mariadb
+    networks:
+      - dashboard-network
+    volumes:
+      - ./:/var/www/html
+    environment:
+      HOME: /tmp
+    user: "${UID:-1000}:${GID:-1000}"
+    command: php artisan schedule:work
+
+  mariadb:
+    image: mariadb:11
+    container_name: dashboard_mariadb
+    restart: always
+    environment:
+      MYSQL_DATABASE: dashboard
+      MYSQL_USER: dashboard
+      MYSQL_PASSWORD: dashboard
+      MYSQL_ROOT_PASSWORD: dashboard
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    networks:
+      - dashboard-network
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: dashboard_phpmyadmin
+    restart: always
+    depends_on:
+      - mariadb
+    ports:
+      - "8081:80"
+    environment:
+      PMA_HOST: mariadb
+      PMA_PORT: 3306
+      PMA_USER: root
+      PMA_PASSWORD: dashboard
+    networks:
+      - dashboard-network
+
+  selenium:
+    image: selenium/standalone-chrome
+    container_name: dashboard_selenium
+    ports:
+      - "7900:7900"
+    networks:
+      - dashboard-network
+    shm_size: 2gb
+
+  # No /etc/hosts do seu computador colocar a linha `127.0.0.1 auth.local`
+  # particularidades do protocolo oAuth1 usado na USP
+  senhaunica-faker:
+    image: uspdev/senhaunica-faker
+    container_name: dashboard_senhaunica-faker
+    ports:
+      - "3141:3141"
+    environment:
+          - APP_URL=http://auth.local:3141
+    networks:
+      dashboard-network:
+        aliases:
+          - auth.local
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: dashboard_mailpit
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # Interface Web
+    networks:
+      - dashboard-network
+
+networks:
+  dashboard-network:
+
+volumes:
+  mariadb_data:
+

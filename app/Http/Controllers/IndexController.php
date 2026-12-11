@@ -1,0 +1,22 @@
+<?php
+
+namespace App\Http\Controllers;
+
+class IndexController extends Controller
+{
+    public function index()
+    {
+        // Cada dashboard aparece como um cartão na home
+        $dashboards = [
+            [
+                'titulo' => 'Computadores',
+                'icone' => 'fas fa-desktop',
+                'descricao' => 'Computadores e notebooks ativos do patrimônio, por responsável, com login no domínio, antivírus e rede.',
+                'url' => route('computadores.index'),
+                'resumo' => ComputadorController::resumo(),
+            ],
+        ];
+
+        return view('index', ['dashboards' => $dashboards]);
+    }
+}
