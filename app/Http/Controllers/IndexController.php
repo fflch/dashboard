@@ -12,7 +12,7 @@ class IndexController extends Controller
                 'titulo' => 'Computadores',
                 'icone' => 'fas fa-desktop',
                 'descricao' => 'Computadores e notebooks ativos do patrimônio, por responsável, com login no domínio, antivírus e rede.',
-                'url' => route('computadores.index'),
+                'url' => route('computadores.resumo'),
                 'resumo' => ComputadorController::resumo(),
             ],
         ];

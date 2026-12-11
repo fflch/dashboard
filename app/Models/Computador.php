@@ -11,7 +11,7 @@ class Computador extends Model
     protected $table = 'computadores';
 
     protected $fillable = [
-        'numpat', 'tipo', 'coditmmat', 'codpes', 'responsavel', 'vinculo', 'data_aquisicao', 'marca', 'modelo',
+        'numpat', 'tipo', 'coditmmat', 'codpes', 'responsavel', 'vinculo', 'setor', 'data_aquisicao', 'marca', 'modelo',
         'samba_hostname', 'ultimo_login', 'sistema_operacional', 'antivirus',
         'ip', 'mac', 'local', 'descricao_rede',
     ];
@@ -37,10 +37,14 @@ class Computador extends Model
         354341, // MICROCOMPUTADOR
     ];
 
-    /** Vínculos do responsável. Cada pessoa tem um só: docente vence servidor (ex.: docente em chefia) */
+    /**
+     * Vínculos do responsável, em ordem de prioridade: cada pessoa tem um só (docente vence servidor,
+     * ativo vence aposentado). "Outro" é quem não tem vínculo ativo nem aposentadoria na unidade.
+     */
     public const VINCULOS = [
         'docente' => 'Docentes',
         'funcionario' => 'Funcionários',
+        'aposentado' => 'Aposentados',
         'outro' => 'Outros',
     ];
 
@@ -79,6 +83,30 @@ class Computador extends Model
     public function getSemLoginAttribute(): bool
     {
         return $this->ultimo_login === null;
+    }
+
+    /** Windows sem atualizações de segurança da Microsoft (o 10 perdeu o suporte em 14/10/2025) */
+    public const SO_SEM_SUPORTE = ['Windows XP', 'Windows Vista', 'Windows 7', 'Windows 8', 'Windows 8.1', 'Windows 10'];
+
+    public function getSoSemSuporteAttribute(): bool
+    {
+        $so = (string) $this->sistema_operacional;
+        foreach (self::SO_SEM_SUPORTE as $versao) {
+            if ($so === $versao || str_starts_with($so, "{$versao} ")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Filtra pelos sistemas sem suporte (mesma regra de so_sem_suporte) */
+    public function scopeSoSemSuporte($query)
+    {
+        return $query->where(function ($q) {
+            foreach (self::SO_SEM_SUPORTE as $versao) {
+                $q->orWhere('sistema_operacional', $versao)->orWhere('sistema_operacional', 'like', "{$versao} %");
+            }
+        });
     }
 
     /** Tem antivírus e já logou no domínio: equipamento realmente em uso */

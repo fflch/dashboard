@@ -7,6 +7,7 @@
         <th class="text-center">Aquisição</th>
         <th>Idade</th>
         <th>Último login FFLCH</th>
+        <th>Sistema</th>
         <th>Antivírus</th>
         <th>Rede (copaco)</th>
     </tr>

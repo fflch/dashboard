@@ -7,6 +7,9 @@ use App\Http\Controllers\ComputadorController;
 Route::get('/', [IndexController::class, 'index'])->name('home');
 
 // Computadores ativos do patrimônio (público)
-Route::get('/computadores', [ComputadorController::class, 'porPessoa'])->name('computadores.index');
+Route::get('/computadores', [ComputadorController::class, 'resumoContagem'])->name('computadores.resumo');
+Route::redirect('/computadores/resumo', '/computadores');
+Route::get('/computadores/pessoas', [ComputadorController::class, 'porPessoa'])->name('computadores.pessoas');
+Route::get('/computadores/setores', [ComputadorController::class, 'porSetor'])->name('computadores.setores');
 Route::get('/computadores/lista', [ComputadorController::class, 'lista'])->name('computadores.lista');
 Route::get('/computadores/sem-computador', [ComputadorController::class, 'semComputador'])->name('computadores.sem-computador');

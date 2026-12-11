@@ -10,7 +10,7 @@
 @section('content')
 @include('computadores._cabecalho')
 
-@if ($filtros['vinculo'] === 'outro')
+@if (!in_array($filtros['vinculo'], ['docente', 'funcionario']))
     <div class="alert alert-light">
         Esta listagem considera só docentes e funcionários ativos. Escolha <strong>Docentes</strong> ou <strong>Funcionários</strong> acima.
     </div>

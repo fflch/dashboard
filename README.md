@@ -11,15 +11,19 @@ Computadores e notebooks ativos do patrimônio, cruzados com outras fontes:
 | Fonte | O que traz |
 |---|---|
 | Replicado (`BEMPATRIMONIADO`, `PESSOA`, `LOCALIZAPESSOA`) | patrimônio, tipo, responsável, vínculo, data de aquisição, marca/modelo |
-| Samba (`samba.csv`) | último login no domínio da FFLCH e sistema operacional |
+| Samba (LDAP, só leitura) | último login da máquina no domínio da FFLCH e sistema operacional |
 | WithSecure (`withsecure.csv`) | antivírus instalado e versão |
 | Copaco (`copaco.csv`) | IP, MAC e local na rede |
 
-Docentes e funcionários nunca aparecem juntos: escolha o vínculo no topo da página. Há três visualizações:
+Docentes e funcionários nunca aparecem juntos: escolha o vínculo no topo da página. Há cinco abas:
 
+- **Resumo** (página inicial): quantos computadores e notebooks cada setor e cada pessoa têm.
 - **Por pessoa:** em ordem alfabética, com quantos computadores e notebooks cada pessoa tem.
-- **Lista:** filtros por *em uso*, *sem antivírus*, *sem login no domínio* e *com X anos ou mais*.
+- **Por setor:** os equipamentos agrupados pelo setor do responsável (`LOCALIZAPESSOA`).
+- **Lista:** todos os equipamentos, dos mais antigos para os mais novos.
 - **Sem computador:** docentes ou funcionários ativos sem nenhum equipamento no nome.
+
+Os filtros valem para todas as abas: tipo, sistema operacional (incluindo *sem suporte*), *em uso*, *sem antivírus*, *sem login no domínio* e *com X anos ou mais*.
 
 Um equipamento está **em uso** (bandeira verde) quando tem antivírus **e** já teve login no domínio.
 
@@ -96,11 +100,17 @@ Ele roda sozinho **todo dia às 03:00** (veja `routes/console.php`). Em desenvol
 * * * * * cd /var/www/html && php artisan schedule:run >> /dev/null 2>&1
 ```
 
-Se o replicado não responder, o comando para sem alterar nada. Se uma das fontes CSV falhar, as colunas dela ficam como estavam no último sync.
+Se o replicado não responder, o comando para sem alterar nada. Se uma das fontes (samba ou CSV) falhar, as colunas dela ficam como estavam no último sync.
+
+### Samba (LDAP)
+
+O sync lê os objetos `computer` do domínio pelo LDAP (só busca, nunca escreve). Preencha as variáveis `LDAP_*` no `.env` (peça à STI). A imagem docker já instala a extensão `ldap` do PHP; fora do docker, instale `php-ldap`.
+
+O hostname é casado pelo `sAMAccountName` (nome da conta da máquina, que mantém o patrimônio mesmo se ela for renomeada) e, se não tiver patrimônio, pelo `cn`. O samba **não** registra qual usuário entrou em cada máquina: o último login é o da própria máquina no domínio.
 
 ### Fontes CSV
 
-Os CSVs ficam em `ANTIGO/data`, ou na pasta indicada em `DASHBOARD_CSV_PATH`. Para atualizar os dados, substitua os arquivos e rode o sync.
+Os CSVs do WithSecure e do copaco ficam em `ANTIGO/data`, ou na pasta indicada em `DASHBOARD_CSV_PATH`. Para atualizar os dados, substitua os arquivos e rode o sync.
 
 O hostname é casado com o patrimônio ignorando o separador. Assim `200-052821`, `200.052821`, `200052821` e `LINUX200052821` são o mesmo patrimônio. Um nome com só 6 dígitos (ex.: `CEDHAL-048491`) recebe o prefixo `008`.
 

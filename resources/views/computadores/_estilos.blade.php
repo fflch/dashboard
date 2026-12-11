@@ -24,6 +24,9 @@
     .pessoa-cabecalho .nome { font-weight: 600; font-size: 1.05rem; margin-right: auto; }
     .pessoa .table { margin-bottom: 0; }
 
+    .tabela-resumo tfoot th { border-top: 2px solid #dee2e6; color: #212529; font-size: .85rem; text-transform: none; letter-spacing: 0; }
+    .pessoa { scroll-margin-top: 1rem; }
+
     .filtros { background: #f8f9fa; border-radius: .5rem; padding: .75rem 1rem; }
     .filtros label { margin-bottom: 0; }
     .badge { font-weight: 500; }

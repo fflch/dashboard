@@ -19,10 +19,11 @@
     @php($nNote = $computadores->where('tipo', 'notebook')->count())
     @php($nEmUso = $computadores->filter->em_uso->count())
     @php($nSemControle = $computadores->filter->sem_controle->count())
-    <div class="pessoa">
+    <div class="pessoa" id="pessoa-{{ $primeiro->codpes ?? 0 }}">
         <div class="pessoa-cabecalho">
             <span class="nome">
                 <i class="fas fa-user-circle text-muted"></i> {{ $primeiro->responsavel ?? 'Sem responsável' }}
+                @if ($primeiro->setor)<small class="text-muted font-weight-normal">· {{ $primeiro->setor }}</small>@endif
             </span>
             @if ($nComp)
                 <span class="badge badge-pill badge-secondary"><i class="fas fa-desktop"></i> {{ $nComp }} {{ $nComp === 1 ? 'computador' : 'computadores' }}</span>

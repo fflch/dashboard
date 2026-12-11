@@ -44,6 +44,18 @@
         @endif
     </td>
     <td>
+        @if ($computador->sistema_operacional)
+            {{ $computador->sistema_operacional }}
+            @if ($computador->so_sem_suporte)
+                <span class="sub text-warning" title="A Microsoft não publica mais atualizações de segurança para esta versão">
+                    <i class="fas fa-exclamation-triangle"></i> sem suporte
+                </span>
+            @endif
+        @else
+            <span class="text-muted">—</span>
+        @endif
+    </td>
+    <td>
         @if ($computador->antivirus)
             <span class="text-success"><i class="fas fa-shield-alt"></i></span> {{ $computador->antivirus }}
         @else

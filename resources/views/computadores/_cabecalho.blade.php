@@ -64,17 +64,31 @@
         </div></div></a>
     </div>
     <div class="col-6 col-md-3 col-xl mb-2">
-        <a href="{{ $url(['idade_min' => 5]) }}"><div class="card borda-vermelha h-100"><div class="card-body py-2">
-            <div class="numero">{{ $resumo['mais_5_anos'] }}</div>
-            <div class="rotulo">com 5 anos ou mais</div>
+        <a href="{{ $url(['idade_min' => 10, 'tipo' => 'computador']) }}"><div class="card borda-vermelha h-100"><div class="card-body py-2">
+            <div class="numero"><i class="fas fa-desktop text-muted"></i> {{ $resumo['computadores_10_anos'] }}</div>
+            <div class="rotulo">computadores com 10 anos ou mais</div>
+        </div></div></a>
+    </div>
+    <div class="col-6 col-md-3 col-xl mb-2">
+        <a href="{{ $url(['idade_min' => 10, 'tipo' => 'notebook']) }}"><div class="card borda-vermelha h-100"><div class="card-body py-2">
+            <div class="numero"><i class="fas fa-laptop text-muted"></i> {{ $resumo['notebooks_10_anos'] }}</div>
+            <div class="rotulo">notebooks com 10 anos ou mais</div>
         </div></div></a>
     </div>
 </div>
 
 <ul class="nav nav-tabs mb-3">
     <li class="nav-item">
-        <a class="nav-link @if(request()->routeIs('computadores.index')) active @endif"
-           href="{{ route('computadores.index', request()->query()) }}"><i class="fas fa-users"></i> Por pessoa</a>
+        <a class="nav-link @if(request()->routeIs('computadores.resumo')) active @endif"
+           href="{{ route('computadores.resumo', request()->query()) }}"><i class="fas fa-table"></i> Resumo</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @if(request()->routeIs('computadores.pessoas')) active @endif"
+           href="{{ route('computadores.pessoas', request()->query()) }}"><i class="fas fa-users"></i> Por pessoa</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @if(request()->routeIs('computadores.setores')) active @endif"
+           href="{{ route('computadores.setores', request()->query()) }}"><i class="fas fa-sitemap"></i> Por setor</a>
     </li>
     <li class="nav-item">
         <a class="nav-link @if(request()->routeIs('computadores.lista')) active @endif"
@@ -92,12 +106,20 @@
 <form method="GET" class="filtros form-inline mb-3">
     <input type="hidden" name="vinculo" value="{{ $filtros['vinculo'] }}">
     <input type="text" name="busca" value="{{ $filtros['busca'] }}" class="form-control form-control-sm mr-2 mb-1"
-           placeholder="{{ request()->routeIs('computadores.sem-computador') ? 'Nome ou setor' : 'Patrimônio, pessoa, local ou IP' }}" style="min-width: 240px">
+           placeholder="{{ request()->routeIs('computadores.sem-computador') ? 'Nome ou setor' : 'Patrimônio, pessoa, setor, local ou IP' }}" style="min-width: 240px">
     @unless (request()->routeIs('computadores.sem-computador'))
     <select name="tipo" class="form-control form-control-sm mr-3 mb-1">
         <option value="">Computadores e notebooks</option>
         <option value="computador" @selected($filtros['tipo'] === 'computador')>Só computadores</option>
         <option value="notebook" @selected($filtros['tipo'] === 'notebook')>Só notebooks</option>
+    </select>
+    <select name="so" class="form-control form-control-sm mr-3 mb-1" title="Sistema operacional (samba)">
+        <option value="">Todos os sistemas</option>
+        <option value="sem_suporte" @selected($filtros['so'] === 'sem_suporte')>Sem suporte (Windows 7, 8, 10…)</option>
+        <option value="nenhum" @selected($filtros['so'] === 'nenhum')>Sistema não informado</option>
+        @foreach ($sistemas as $sistema => $total)
+            <option value="{{ $sistema }}" @selected($filtros['so'] === $sistema)>{{ $sistema }} ({{ $total }})</option>
+        @endforeach
     </select>
     <div class="custom-control custom-checkbox mr-3 mb-1">
         <input type="checkbox" class="custom-control-input" id="f-uso" name="em_uso" value="1" @checked($filtros['em_uso'])>

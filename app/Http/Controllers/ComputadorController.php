@@ -24,6 +24,44 @@ class ComputadorController extends Controller
         return view('computadores.por-pessoa', $this->comum($filtros) + ['pessoas' => $pessoas]);
     }
 
+    /** Agrupado pelo setor do responsável; quem não é docente nem funcionário fica em "Sem setor" */
+    public function porSetor(Request $request)
+    {
+        $filtros = $this->filtros($request);
+
+        $setores = $this->consulta($filtros)
+            ->orderByRaw('setor IS NULL')
+            ->orderBy('setor')
+            ->orderBy('responsavel')
+            ->orderBy('tipo')
+            ->orderBy('numpat')
+            ->get()
+            ->groupBy(fn ($c) => $c->setor ?? '');
+
+        return view('computadores.por-setor', $this->comum($filtros) + ['setores' => $setores]);
+    }
+
+    /** Quantos computadores e notebooks cada pessoa e cada setor têm */
+    public function resumoContagem(Request $request)
+    {
+        $filtros = $this->filtros($request);
+
+        $contar = fn (string $grupo) => $this->consulta($filtros)
+            ->selectRaw("{$grupo},
+                SUM(tipo = 'computador') as computadores,
+                SUM(tipo = 'notebook') as notebooks,
+                COUNT(*) as total,
+                COUNT(DISTINCT codpes) as pessoas")
+            ->groupByRaw($grupo)
+            ->orderByDesc('total')
+            ->get();
+
+        return view('computadores.resumo', $this->comum($filtros) + [
+            'porPessoa' => $contar('codpes, responsavel, setor'),
+            'porSetor' => $contar('setor'),
+        ]);
+    }
+
     /** Lista simples, para filtrar por problema: sem antivírus, sem login, idade */
     public function lista(Request $request)
     {
@@ -58,12 +96,14 @@ class ComputadorController extends Controller
         $vinculo = $request->input('vinculo');
         return [
             // Docentes e funcionários nunca aparecem juntos: sempre um vínculo selecionado
-            'vinculo' => array_key_exists($vinculo, Computador::VINCULOS) ? $vinculo : 'docente',
+            'vinculo' => array_key_exists($vinculo, Computador::VINCULOS) ? $vinculo : 'funcionario',
             'busca' => trim((string) $request->input('busca')),
             'tipo' => in_array($request->input('tipo'), ['computador', 'notebook']) ? $request->input('tipo') : null,
             'em_uso' => $request->boolean('em_uso'),
             'sem_antivirus' => $request->boolean('sem_antivirus'),
             'sem_login' => $request->boolean('sem_login'),
+            // '' = todos; 'sem_suporte'; 'nenhum' = não informado; ou o nome exato do sistema
+            'so' => trim((string) $request->input('so')),
             'idade_min' => $request->filled('idade_min') ? max(0, (int) $request->input('idade_min')) : null,
         ];
     }
@@ -76,12 +116,18 @@ class ComputadorController extends Controller
             ->when($f['em_uso'], fn ($q) => $q->whereNotNull('antivirus')->whereNotNull('ultimo_login'))
             ->when($f['sem_antivirus'], fn ($q) => $q->whereNull('antivirus'))
             ->when($f['sem_login'], fn ($q) => $q->whereNull('ultimo_login'))
+            ->when($f['so'] !== '', fn ($q) => match ($f['so']) {
+                'sem_suporte' => $q->soSemSuporte(),
+                'nenhum' => $q->whereNull('sistema_operacional'),
+                default => $q->where('sistema_operacional', $f['so']),
+            })
             ->when($f['idade_min'] !== null, fn ($q) => $q->where('data_aquisicao', '<=', now()->subYears($f['idade_min'])))
             ->when($f['busca'] !== '', function ($q) use ($f) {
                 $busca = $f['busca'];
                 $numero = ltrim(preg_replace('/\D/', '', $busca), '0');
                 $q->where(function ($q) use ($busca, $numero) {
                     $q->where('responsavel', 'like', "%{$busca}%")
+                        ->orWhere('setor', $busca)
                         ->orWhere('local', 'like', "%{$busca}%")
                         ->orWhere('ip', 'like', "%{$busca}%");
                     if ($numero !== '') {
@@ -97,6 +143,10 @@ class ComputadorController extends Controller
         return [
             'filtros' => $filtros,
             'resumo' => self::resumo($filtros['vinculo']),
+            // opções do filtro de sistema operacional, com a quantidade no vínculo atual
+            'sistemas' => Computador::where('vinculo', $filtros['vinculo'])->whereNotNull('sistema_operacional')
+                ->selectRaw('sistema_operacional, count(*) as total')->groupBy('sistema_operacional')
+                ->orderByDesc('total')->pluck('total', 'sistema_operacional'),
             'porVinculo' => Computador::selectRaw('vinculo, count(*) as total')->groupBy('vinculo')->pluck('total', 'vinculo'),
             'atualizadoEm' => Computador::max('updated_at'),
         ];
@@ -116,10 +166,11 @@ class ComputadorController extends Controller
             'sem_antivirus' => $base()->whereNull('antivirus')->count(),
             'sem_login' => $base()->whereNull('ultimo_login')->count(),
             'sem_ambos' => $base()->whereNull('antivirus')->whereNull('ultimo_login')->count(),
-            'sem_computador' => in_array($vinculo, ['docente', 'funcionario'])
-                ? Pessoa::where('vinculo', $vinculo)->whereDoesntHave('computadores')->count()
-                : Pessoa::whereDoesntHave('computadores')->count(),
-            'mais_5_anos' => $base()->where('data_aquisicao', '<=', now()->subYears(5))->count(),
+            // só faz sentido para quem está na ativa
+            'sem_computador' => Pessoa::whereIn('vinculo', in_array($vinculo, ['docente', 'funcionario']) ? [$vinculo] : ['docente', 'funcionario'])
+                ->whereDoesntHave('computadores')->count(),
+            'computadores_10_anos' => $base()->where('tipo', 'computador')->where('data_aquisicao', '<=', now()->subYears(10))->count(),
+            'notebooks_10_anos' => $base()->where('tipo', 'notebook')->where('data_aquisicao', '<=', now()->subYears(10))->count(),
         ];
     }
 }

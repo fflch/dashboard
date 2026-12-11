@@ -36,17 +36,25 @@ class SyncComputadores extends Command
             return self::FAILURE;
         }
 
-        $this->info('Consultando docentes e funcionários ativos...');
+        $this->info('Consultando docentes, funcionários e aposentados...');
         $pessoas = $this->pessoas();
         if (empty($pessoas)) {
             $this->error('O replicado não retornou nenhuma pessoa. Nada foi alterado.');
             return self::FAILURE;
         }
 
+        // Pessoas falecidas nunca aparecem: nem na lista de pessoas, nem como responsáveis
+        $falecidos = $this->falecidos(array_merge(array_keys($pessoas), array_column($linhas, 'codpes')));
+        $pessoas = array_diff_key($pessoas, $falecidos);
+        $this->info(count($falecidos) . ' pessoas falecidas ocultadas.');
+
         $agora = now();
         $registros = [];
         foreach ($linhas as $l) {
             $numpat = (int) $l['numpat'];
+            if ($l['codpes'] && isset($falecidos[(int) $l['codpes']])) {
+                continue;
+            }
             $registros[$numpat] = [
                 'numpat' => $numpat,
                 'tipo' => Computador::tipoDoItem((int) $l['coditmmat']),
@@ -54,6 +62,7 @@ class SyncComputadores extends Command
                 'codpes' => $l['codpes'] ? (int) $l['codpes'] : null,
                 'responsavel' => self::texto($l['nompesttd']),
                 'vinculo' => $pessoas[(int) $l['codpes']]['vinculo'] ?? 'outro',
+                'setor' => $pessoas[(int) $l['codpes']]['setor'] ?? null,
                 // data do documento fiscal de entrada; se faltar, a do cadastro no patrimônio
                 'data_aquisicao' => substr($l['dtadocinppat'] ?: $l['dtacad'], 0, 10) ?: null,
                 'marca' => self::texto($l['epfmarpat']),
@@ -62,7 +71,7 @@ class SyncComputadores extends Command
                 'updated_at' => $agora,
             ];
         }
-        $colunas = ['tipo', 'coditmmat', 'codpes', 'responsavel', 'vinculo', 'data_aquisicao', 'marca', 'modelo', 'updated_at'];
+        $colunas = ['tipo', 'coditmmat', 'codpes', 'responsavel', 'vinculo', 'setor', 'data_aquisicao', 'marca', 'modelo', 'updated_at'];
 
         // Fontes extras: se alguma falhar, as colunas dela ficam como estavam
         foreach (config('dashboard.fontes_computadores') as $classe) {
@@ -106,32 +115,40 @@ class SyncComputadores extends Command
             Computador::whereNotIn('numpat', array_column($registros, 'numpat'))->delete();
         });
 
-        $this->info(count($pessoas) . ' docentes e funcionários e ' . count($registros) . ' computadores sincronizados.');
+        $this->info(count($pessoas) . ' pessoas (docentes, funcionários e aposentados) e ' . count($registros) . ' computadores sincronizados.');
         return self::SUCCESS;
     }
 
     /**
-     * Docentes e funcionários ativos da unidade (LOCALIZAPESSOA), um registro por pessoa:
+     * Docentes e funcionários ativos e aposentados da unidade (LOCALIZAPESSOA), um registro por pessoa:
      * [codpes => [codpes, nome, vinculo, setor, funcao]].
-     * Quem é docente e também servidor (ex.: docente designado para chefia) conta como docente.
+     * Cada pessoa fica com um só vínculo, na ordem de Computador::VINCULOS: docente ativo vence
+     * servidor ativo (ex.: docente designado para chefia), e qualquer vínculo ativo vence aposentadoria.
      */
     private function pessoas(): array
     {
         $unidade = (int) env('REPLICADO_CODUNDCLG', 8);
-        $query = "SELECT codpes, nompes, tipvinext, nomabvset, nomfnc
+        $query = "SELECT codpes, nompes, tipvinext, sitatl, nomabvset, nomfnc
                     FROM LOCALIZAPESSOA
-                   WHERE sitatl = 'A'
-                     AND codundclg = {$unidade}
-                     AND (tipvinext = 'Docente' OR tipvinext LIKE 'Servidor%')";
+                   WHERE codundclg = {$unidade}
+                     AND (
+                          (sitatl = 'A' AND (tipvinext = 'Docente' OR tipvinext LIKE 'Servidor%'))
+                       OR (sitatl = 'P' AND tipvinext IN ('Docente Aposentado', 'Servidor Aposentado'))
+                     )";
 
+        $prioridade = array_flip(array_keys(Computador::VINCULOS));
         $pessoas = [];
         foreach (Replicado::fetchAll($query) as $l) {
             $codpes = (int) $l['codpes'];
-            $vinculo = $l['tipvinext'] === 'Docente' ? 'docente' : 'funcionario';
+            $vinculo = match (true) {
+                $l['sitatl'] === 'P' => 'aposentado',
+                $l['tipvinext'] === 'Docente' => 'docente',
+                default => 'funcionario',
+            };
             $atual = $pessoas[$codpes] ?? null;
 
-            // a linha do vínculo de docente prevalece (setor e função dela)
-            if ($atual && !($vinculo === 'docente' && $atual['vinculo'] !== 'docente')) {
+            // a linha do vínculo mais importante prevalece (setor e função dela)
+            if ($atual && $prioridade[$vinculo] >= $prioridade[$atual['vinculo']]) {
                 continue;
             }
             $pessoas[$codpes] = [
@@ -144,6 +161,21 @@ class SyncComputadores extends Command
         }
 
         return $pessoas;
+    }
+
+    /** Dos números USP informados, os que têm data de falecimento (COMPLPESSOA.dtaflc): [codpes => true] */
+    private function falecidos(array $codpes): array
+    {
+        $codpes = array_values(array_unique(array_filter(array_map('intval', $codpes))));
+        $falecidos = [];
+        foreach (array_chunk($codpes, 500) as $lote) {
+            $query = 'SELECT codpes FROM COMPLPESSOA WHERE dtaflc IS NOT NULL AND codpes IN (' . implode(',', $lote) . ')';
+            foreach (Replicado::fetchAll($query) as $l) {
+                $falecidos[(int) $l['codpes']] = true;
+            }
+        }
+
+        return $falecidos;
     }
 
     private static function texto(?string $valor): ?string

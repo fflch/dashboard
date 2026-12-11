@@ -32,7 +32,8 @@
                         <div class="col"><div class="numero text-dark">{{ number_format($d['resumo']['total'], 0, ',', '.') }}</div><div class="rotulo">ativos</div></div>
                         <div class="col"><div class="numero text-success"><i class="fas fa-flag"></i> {{ $d['resumo']['em_uso'] }}</div><div class="rotulo">em uso</div></div>
                         <div class="col"><div class="numero text-danger">{{ $d['resumo']['sem_antivirus'] }}</div><div class="rotulo">sem antivírus</div></div>
-                        <div class="col"><div class="numero text-warning">{{ $d['resumo']['mais_5_anos'] }}</div><div class="rotulo">5+ anos</div></div>
+                        <div class="col"><div class="numero text-warning">{{ $d['resumo']['computadores_10_anos'] }}</div><div class="rotulo">comp. 10+ anos</div></div>
+                        <div class="col"><div class="numero text-warning">{{ $d['resumo']['notebooks_10_anos'] }}</div><div class="rotulo">note. 10+ anos</div></div>
                     </div>
                     @endif
                 </div>
