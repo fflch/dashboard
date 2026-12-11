@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Computador;
+use App\Models\Pessoa;
 use App\Services\Fontes\FonteComputadores;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -35,8 +36,12 @@ class SyncComputadores extends Command
             return self::FAILURE;
         }
 
-        $this->info('Consultando os vínculos dos responsáveis...');
-        $vinculos = $this->vinculos($itens);
+        $this->info('Consultando docentes e funcionários ativos...');
+        $pessoas = $this->pessoas();
+        if (empty($pessoas)) {
+            $this->error('O replicado não retornou nenhuma pessoa. Nada foi alterado.');
+            return self::FAILURE;
+        }
 
         $agora = now();
         $registros = [];
@@ -48,7 +53,7 @@ class SyncComputadores extends Command
                 'coditmmat' => (int) $l['coditmmat'],
                 'codpes' => $l['codpes'] ? (int) $l['codpes'] : null,
                 'responsavel' => self::texto($l['nompesttd']),
-                'vinculo' => $vinculos[(int) $l['codpes']] ?? 'outro',
+                'vinculo' => $pessoas[(int) $l['codpes']]['vinculo'] ?? 'outro',
                 // data do documento fiscal de entrada; se faltar, a do cadastro no patrimônio
                 'data_aquisicao' => substr($l['dtadocinppat'] ?: $l['dtacad'], 0, 10) ?: null,
                 'marca' => self::texto($l['epfmarpat']),
@@ -87,7 +92,13 @@ class SyncComputadores extends Command
         $todas = array_fill_keys(array_merge(['numpat', 'created_at'], $colunas), null);
         $registros = array_map(fn ($r) => array_merge($todas, $r), array_values($registros));
 
-        DB::transaction(function () use ($registros, $colunas) {
+        DB::transaction(function () use ($registros, $colunas, $pessoas, $agora) {
+            $linhasPessoas = array_map(fn ($p) => $p + ['created_at' => $agora, 'updated_at' => $agora], array_values($pessoas));
+            foreach (array_chunk($linhasPessoas, 300) as $lote) {
+                Pessoa::upsert($lote, ['codpes'], ['nome', 'vinculo', 'setor', 'funcao', 'updated_at']);
+            }
+            Pessoa::whereNotIn('codpes', array_keys($pessoas))->delete();
+
             foreach (array_chunk($registros, 300) as $lote) {
                 Computador::upsert($lote, ['numpat'], $colunas);
             }
@@ -95,31 +106,44 @@ class SyncComputadores extends Command
             Computador::whereNotIn('numpat', array_column($registros, 'numpat'))->delete();
         });
 
-        $this->info(count($registros) . ' computadores sincronizados.');
+        $this->info(count($pessoas) . ' docentes e funcionários e ' . count($registros) . ' computadores sincronizados.');
         return self::SUCCESS;
     }
 
     /**
-     * Vínculo ativo (LOCALIZAPESSOA) de cada responsável: [codpes => docente|funcionario|outro].
+     * Docentes e funcionários ativos da unidade (LOCALIZAPESSOA), um registro por pessoa:
+     * [codpes => [codpes, nome, vinculo, setor, funcao]].
      * Quem é docente e também servidor (ex.: docente designado para chefia) conta como docente.
-     * Aposentados, alunos e quem não tem vínculo ativo ficam como "outro".
      */
-    private function vinculos(string $itens): array
+    private function pessoas(): array
     {
-        $query = "SELECT b.codpes,
-                         MAX(CASE WHEN l.tipvinext = 'Docente' THEN 1 ELSE 0 END) AS docente,
-                         MAX(CASE WHEN l.tipvinext LIKE 'Servidor%' THEN 1 ELSE 0 END) AS servidor
-                    FROM (SELECT DISTINCT codpes FROM BEMPATRIMONIADO
-                           WHERE stabem = 'Ativo' AND coditmmat IN ({$itens})) b
-                    JOIN LOCALIZAPESSOA l ON l.codpes = b.codpes AND l.sitatl = 'A'
-                   GROUP BY b.codpes";
+        $unidade = (int) env('REPLICADO_CODUNDCLG', 8);
+        $query = "SELECT codpes, nompes, tipvinext, nomabvset, nomfnc
+                    FROM LOCALIZAPESSOA
+                   WHERE sitatl = 'A'
+                     AND codundclg = {$unidade}
+                     AND (tipvinext = 'Docente' OR tipvinext LIKE 'Servidor%')";
 
-        $vinculos = [];
+        $pessoas = [];
         foreach (Replicado::fetchAll($query) as $l) {
-            $vinculos[(int) $l['codpes']] = $l['docente'] ? 'docente' : ($l['servidor'] ? 'funcionario' : 'outro');
+            $codpes = (int) $l['codpes'];
+            $vinculo = $l['tipvinext'] === 'Docente' ? 'docente' : 'funcionario';
+            $atual = $pessoas[$codpes] ?? null;
+
+            // a linha do vínculo de docente prevalece (setor e função dela)
+            if ($atual && !($vinculo === 'docente' && $atual['vinculo'] !== 'docente')) {
+                continue;
+            }
+            $pessoas[$codpes] = [
+                'codpes' => $codpes,
+                'nome' => self::texto($l['nompes']) ?? (string) $codpes,
+                'vinculo' => $vinculo,
+                'setor' => self::texto($l['nomabvset']),
+                'funcao' => self::texto($l['nomfnc']),
+            ];
         }
 
-        return $vinculos;
+        return $pessoas;
     }
 
     private static function texto(?string $valor): ?string

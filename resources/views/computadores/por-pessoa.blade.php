@@ -23,7 +23,6 @@
         <div class="pessoa-cabecalho">
             <span class="nome">
                 <i class="fas fa-user-circle text-muted"></i> {{ $primeiro->responsavel ?? 'Sem responsável' }}
-                @if ($primeiro->codpes)<small class="text-muted">({{ $primeiro->codpes }})</small>@endif
             </span>
             @if ($nComp)
                 <span class="badge badge-pill badge-secondary"><i class="fas fa-desktop"></i> {{ $nComp }} {{ $nComp === 1 ? 'computador' : 'computadores' }}</span>

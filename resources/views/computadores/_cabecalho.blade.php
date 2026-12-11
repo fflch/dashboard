@@ -80,12 +80,20 @@
         <a class="nav-link @if(request()->routeIs('computadores.lista')) active @endif"
            href="{{ route('computadores.lista', request()->query()) }}"><i class="fas fa-list"></i> Lista</a>
     </li>
+    <li class="nav-item">
+        <a class="nav-link @if(request()->routeIs('computadores.sem-computador')) active @endif"
+           href="{{ route('computadores.sem-computador', ['vinculo' => $filtros['vinculo']]) }}">
+            <i class="fas fa-user-slash"></i> Sem computador
+            <span class="badge badge-pill badge-secondary">{{ $resumo['sem_computador'] }}</span>
+        </a>
+    </li>
 </ul>
 
 <form method="GET" class="filtros form-inline mb-3">
     <input type="hidden" name="vinculo" value="{{ $filtros['vinculo'] }}">
     <input type="text" name="busca" value="{{ $filtros['busca'] }}" class="form-control form-control-sm mr-2 mb-1"
-           placeholder="Patrimônio, pessoa, local ou IP" style="min-width: 240px">
+           placeholder="{{ request()->routeIs('computadores.sem-computador') ? 'Nome ou setor' : 'Patrimônio, pessoa, local ou IP' }}" style="min-width: 240px">
+    @unless (request()->routeIs('computadores.sem-computador'))
     <select name="tipo" class="form-control form-control-sm mr-3 mb-1">
         <option value="">Computadores e notebooks</option>
         <option value="computador" @selected($filtros['tipo'] === 'computador')>Só computadores</option>
@@ -107,6 +115,7 @@
     <input type="number" min="0" max="50" id="f-idade" name="idade_min" value="{{ $filtros['idade_min'] }}"
            class="form-control form-control-sm mr-1 mb-1" style="width: 70px">
     <label class="mr-3 mb-1" for="f-idade">anos ou mais</label>
+    @endunless
     <button class="btn btn-sm btn-primary mr-2 mb-1"><i class="fas fa-filter"></i> Filtrar</button>
     @if (array_filter(\Illuminate\Support\Arr::except($filtros, 'vinculo'), fn ($v) => $v !== null && $v !== '' && $v !== false))
         <a href="{{ url()->current() . '?vinculo=' . $filtros['vinculo'] }}" class="btn btn-sm btn-link mb-1">Limpar</a>

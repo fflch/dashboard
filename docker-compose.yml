@@ -17,6 +17,7 @@ services:
 
   # Roda as tarefas agendadas (routes/console.php), ex.: computadores:sync às 03:00
   scheduler:
+    build: .
     image: dashboard:latest
     container_name: dashboard_scheduler
     restart: always

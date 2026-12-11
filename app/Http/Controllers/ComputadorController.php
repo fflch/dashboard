@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Computador;
+use App\Models\Pessoa;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
@@ -34,6 +35,22 @@ class ComputadorController extends Controller
             ->get();
 
         return view('computadores.lista', $this->comum($filtros) + ['computadores' => $computadores]);
+    }
+
+    /** Docentes e funcionários ativos que não têm nenhum computador ou notebook no nome */
+    public function semComputador(Request $request)
+    {
+        $filtros = $this->filtros($request);
+
+        $pessoas = Pessoa::where('vinculo', $filtros['vinculo'])
+            ->whereDoesntHave('computadores')
+            ->when($filtros['busca'] !== '', fn ($q) => $q->where(fn ($q) => $q
+                ->where('nome', 'like', "%{$filtros['busca']}%")
+                ->orWhere('setor', 'like', "%{$filtros['busca']}%")))
+            ->orderBy('nome')
+            ->get();
+
+        return view('computadores.sem-computador', $this->comum($filtros) + ['pessoas' => $pessoas]);
     }
 
     private function filtros(Request $request): array
@@ -99,6 +116,9 @@ class ComputadorController extends Controller
             'sem_antivirus' => $base()->whereNull('antivirus')->count(),
             'sem_login' => $base()->whereNull('ultimo_login')->count(),
             'sem_ambos' => $base()->whereNull('antivirus')->whereNull('ultimo_login')->count(),
+            'sem_computador' => in_array($vinculo, ['docente', 'funcionario'])
+                ? Pessoa::where('vinculo', $vinculo)->whereDoesntHave('computadores')->count()
+                : Pessoa::whereDoesntHave('computadores')->count(),
             'mais_5_anos' => $base()->where('data_aquisicao', '<=', now()->subYears(5))->count(),
         ];
     }
