@@ -1,59 +1,131 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Dashboard
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Painéis de acompanhamento da FFLCH. A home lista os dashboards disponíveis.
 
-## About Laravel
+## Dashboards
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+### Computadores (`/computadores`, público)
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+Computadores e notebooks ativos do patrimônio, cruzados com outras fontes:
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+| Fonte | O que traz |
+|---|---|
+| Replicado (`BEMPATRIMONIADO`, `PESSOA`, `LOCALIZAPESSOA`) | patrimônio, tipo, responsável, vínculo, data de aquisição, marca/modelo |
+| Samba (`samba.csv`) | último login no domínio da FFLCH e sistema operacional |
+| WithSecure (`withsecure.csv`) | antivírus instalado e versão |
+| Copaco (`copaco.csv`) | IP, MAC e local na rede |
 
-## Learning Laravel
+Docentes e funcionários nunca aparecem juntos: escolha o vínculo no topo da página. Há três visualizações:
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+- **Por pessoa:** em ordem alfabética, com quantos computadores e notebooks cada pessoa tem.
+- **Lista:** filtros por *em uso*, *sem antivírus*, *sem login no domínio* e *com X anos ou mais*.
+- **Sem computador:** docentes ou funcionários ativos sem nenhum equipamento no nome.
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+Um equipamento está **em uso** (bandeira verde) quando tem antivírus **e** já teve login no domínio.
 
-## Laravel Sponsors
+## Instalação (desenvolvimento)
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+Requisitos: Docker com o plugin `docker compose`.
 
-### Premium Partners
+```bash
+git clone git@github.com:fflch/dashboard.git
+cd dashboard
+cp .env.example .env
+```
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+No `.env`:
 
-## Contributing
+- troque `APP_URL=http://dashboard` por `APP_URL=http://127.0.0.1:8000`. O valor `http://dashboard` serve para os testes Dusk, em que o selenium acessa o app pelo nome do serviço;
+- preencha as credenciais do replicado (peça à STI):
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+```ini
+REPLICADO_HOST=
+REPLICADO_PORT=
+REPLICADO_DATABASE=
+REPLICADO_USERNAME=
+REPLICADO_PASSWORD=
+REPLICADO_CODUNDCLG=8
+REPLICADO_SYBASE=1
+```
 
-## Code of Conduct
+O login usa o senhaunica-faker. Adicione esta linha ao `/etc/hosts` do seu computador:
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+```
+127.0.0.1 auth.local
+```
 
-## Security Vulnerabilities
+Suba os containers e prepare o banco:
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+```bash
+docker compose up --build -d
+docker exec -it dashboard composer install
+docker exec -it dashboard php artisan key:generate
+docker exec -it dashboard php artisan migrate
+docker exec -it dashboard php artisan computadores:sync
+```
 
-## License
+| Serviço | Endereço |
+|---|---|
+| Aplicação | http://127.0.0.1:8000 |
+| phpMyAdmin | http://127.0.0.1:8081 |
+| Senha única (faker) | http://auth.local:3141 |
+| Mailpit | http://127.0.0.1:8025 |
+| Selenium (senha `secret`) | http://127.0.0.1:7900 |
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+O `../rede` usa as mesmas portas, então os dois não sobem juntos.
+
+## Sincronização dos dados
+
+A consulta ao Sybase do replicado é lenta, então o dashboard trabalha com uma cópia local, atualizada por:
+
+```bash
+php artisan computadores:sync
+# no docker:
+docker exec -it dashboard php artisan computadores:sync
+```
+
+O comando:
+
+1. busca no replicado os computadores e notebooks ativos e os docentes e funcionários ativos da unidade;
+2. junta os dados do samba, do WithSecure e do copaco;
+3. grava tudo nas tabelas `computadores` e `pessoas`, e apaga os equipamentos que deixaram de estar ativos.
+
+Ele roda sozinho **todo dia às 03:00** (veja `routes/console.php`). Em desenvolvimento, quem dispara o agendamento é o container `scheduler` (`php artisan schedule:work`). Em produção, use o mesmo container ou uma entrada no cron:
+
+```cron
+* * * * * cd /var/www/html && php artisan schedule:run >> /dev/null 2>&1
+```
+
+Se o replicado não responder, o comando para sem alterar nada. Se uma das fontes CSV falhar, as colunas dela ficam como estavam no último sync.
+
+### Fontes CSV
+
+Os CSVs ficam em `ANTIGO/data`, ou na pasta indicada em `DASHBOARD_CSV_PATH`. Para atualizar os dados, substitua os arquivos e rode o sync.
+
+O hostname é casado com o patrimônio ignorando o separador. Assim `200-052821`, `200.052821`, `200052821` e `LINUX200052821` são o mesmo patrimônio. Um nome com só 6 dígitos (ex.: `CEDHAL-048491`) recebe o prefixo `008`.
+
+Cada fonte é uma classe em `app/Services/Fontes/` que implementa `FonteComputadores`. Para trocar um CSV pela conexão com o serviço real, escreva outra classe com a mesma interface e troque o nome dela em `config/dashboard.php`.
+
+## Testes
+
+```bash
+docker exec -it dashboard php artisan dusk
+```
+
+O workflow `.github/workflows/dusk.yml` roda os testes a cada push.
+
+## Deploy
+
+A cada tag enviada ao GitHub, o workflow `.github/workflows/docker.yml` gera a imagem e a publica em `ghcr.io/fflch/dashboard:<tag>`:
+
+```bash
+git tag 1.0.0
+git push origin 1.0.0
+```
+
+Depois de atualizar o container em produção:
+
+```bash
+php artisan migrate --force
+php artisan computadores:sync
+```
