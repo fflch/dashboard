@@ -63,9 +63,8 @@
         @endif
     </td>
     <td>
-        @if ($computador->ip)
-            <span class="patrimonio">{{ $computador->ip }}</span>
-            <span class="sub" title="{{ $computador->mac }}">{{ $computador->local ?? $computador->descricao_rede }}</span>
+        @if ($computador->local ?? $computador->descricao_rede)
+            <span title="{{ $computador->mac }}">{{ $computador->local ?? $computador->descricao_rede }}</span>
         @else
             <span class="text-muted">—</span>
         @endif

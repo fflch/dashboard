@@ -128,8 +128,7 @@ class ComputadorController extends Controller
                 $q->where(function ($q) use ($busca, $numero) {
                     $q->where('responsavel', 'like', "%{$busca}%")
                         ->orWhere('setor', $busca)
-                        ->orWhere('local', 'like', "%{$busca}%")
-                        ->orWhere('ip', 'like', "%{$busca}%");
+                        ->orWhere('local', 'like', "%{$busca}%");
                     if ($numero !== '') {
                         $q->orWhere('numpat', 'like', "%{$numero}%");
                     }

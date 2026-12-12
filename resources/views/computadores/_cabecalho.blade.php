@@ -106,7 +106,7 @@
 <form method="GET" class="filtros form-inline mb-3">
     <input type="hidden" name="vinculo" value="{{ $filtros['vinculo'] }}">
     <input type="text" name="busca" value="{{ $filtros['busca'] }}" class="form-control form-control-sm mr-2 mb-1"
-           placeholder="{{ request()->routeIs('computadores.sem-computador') ? 'Nome ou setor' : 'Patrimônio, pessoa, setor, local ou IP' }}" style="min-width: 240px">
+           placeholder="{{ request()->routeIs('computadores.sem-computador') ? 'Nome ou setor' : 'Patrimônio, pessoa, setor ou local' }}" style="min-width: 240px">
     @unless (request()->routeIs('computadores.sem-computador'))
     <select name="tipo" class="form-control form-control-sm mr-3 mb-1">
         <option value="">Computadores e notebooks</option>

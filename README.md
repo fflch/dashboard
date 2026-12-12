@@ -15,7 +15,9 @@ Computadores e notebooks ativos do patrimônio, cruzados com outras fontes:
 | WithSecure (`withsecure.csv`) | antivírus instalado e versão |
 | Copaco (`copaco.csv`) | IP, MAC e local na rede |
 
-Docentes e funcionários nunca aparecem juntos: escolha o vínculo no topo da página. Há cinco abas:
+Os vínculos nunca aparecem juntos: escolha no topo da página (o padrão é **Funcionários**). O vínculo é o do responsável no `LOCALIZAPESSOA` da unidade: **Docentes** e **Funcionários** ativos, **Aposentados** (docentes e servidores) e **Outros** (sem vínculo ativo nem aposentadoria na FFLCH, ex.: docentes de outras unidades). Quem tem mais de um fica com o primeiro dessa ordem.
+
+Pessoas falecidas (`COMPLPESSOA.dtaflc`) nunca aparecem: nem na lista de pessoas nem como responsáveis (os equipamentos delas ficam fora do dashboard). Há cinco abas:
 
 - **Resumo** (página inicial): quantos computadores e notebooks cada setor e cada pessoa têm.
 - **Por pessoa:** em ordem alfabética, com quantos computadores e notebooks cada pessoa tem.
