@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Computador;
 use App\Models\ContaLogin;
+use App\Models\DominioComputador;
 use App\Models\FleetResultado;
 use App\Models\Pessoa;
 use App\Support\LoginsFleet;
@@ -80,7 +81,45 @@ class ComputadorController extends Controller
             ->get();
         $this->anexarUso($computadores, $filtros);
 
-        return view('computadores.lista', $this->comum($filtros) + ['computadores' => $computadores]);
+        return view('computadores.lista', $this->comum($filtros) + [
+            'computadores' => $computadores,
+            'foraDoPatrimonio' => DominioComputador::foraDoPatrimonio()->count(),
+        ]);
+    }
+
+    /**
+     * Máquinas do domínio que não identificamos no patrimônio (sem patrimônio no nome, ou com um que
+     * não está entre os computadores ativos). Com "meses", só as sem login há esse tempo ou mais, ou
+     * que nunca logaram: candidatas a sair do domínio.
+     */
+    public function dominio(Request $request)
+    {
+        $filtros = $this->filtros($request);
+        $meses = $request->filled('meses') ? max(0, (int) $request->input('meses')) : null;
+        $busca = trim((string) $request->input('busca'));
+        $so = trim((string) $request->input('so'));
+
+        $maquinas = DominioComputador::foraDoPatrimonio()
+            ->when($meses !== null, fn ($q) => $q->semLoginHa($meses))
+            ->when($so !== '', fn ($q) => $so === 'nenhum' ? $q->whereNull('sistema_operacional') : $q->where('sistema_operacional', $so))
+            ->when($busca !== '', fn ($q) => $q->where(fn ($q) => $q
+                ->where('hostname', 'like', "%{$busca}%")
+                ->orWhere('conta', 'like', "%{$busca}%")))
+            ->orderBy('ultimo_login') // nunca logou primeiro, depois os logins mais antigos
+            ->orderBy('hostname')
+            ->get();
+
+        return view('computadores.dominio', $this->comum($filtros) + [
+            'maquinas' => $maquinas,
+            'meses' => $meses,
+            'busca' => $busca,
+            'so' => $so,
+            'foraDoPatrimonio' => DominioComputador::foraDoPatrimonio()->count(),
+            'sistemasDominio' => DominioComputador::foraDoPatrimonio()->whereNotNull('sistema_operacional')
+                ->selectRaw('sistema_operacional, count(*) as total')->groupBy('sistema_operacional')
+                ->orderByDesc('total')->pluck('total', 'sistema_operacional'),
+            'dominioAtualizadoEm' => DominioComputador::max('updated_at'),
+        ]);
     }
 
     /**

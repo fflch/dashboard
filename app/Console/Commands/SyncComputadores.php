@@ -4,10 +4,12 @@ namespace App\Console\Commands;
 
 use App\Models\Computador;
 use App\Models\ContaLogin;
+use App\Models\DominioComputador;
 use App\Models\FleetResultado;
 use App\Models\Pessoa;
 use App\Services\Fleet;
 use App\Services\Fontes\FonteComputadores;
+use App\Services\Fontes\SambaLdap;
 use App\Support\Patrimonio;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -18,13 +20,14 @@ class SyncComputadores extends Command
 {
     protected $signature = 'computadores:sync';
 
-    protected $description = 'Copia do replicado os computadores e notebooks ativos do patrimônio, junta os dados de samba e withsecure e guarda os resultados dos reports do Fleet';
+    protected $description = 'Copia do replicado os computadores e notebooks ativos do patrimônio, junta os dados de samba e withsecure, copia as máquinas do domínio e guarda os resultados dos reports do Fleet';
 
     public function handle(Fleet $fleet): int
     {
         // Independe do replicado: roda antes para não ser pulado se ele falhar
         $this->sincronizarFleet($fleet);
         $this->sincronizarContasLogin();
+        $this->sincronizarDominio();
 
         $itens = implode(',', array_merge(Computador::ITENS_COMPUTADOR, Computador::ITENS_NOTEBOOK));
 
@@ -176,6 +179,31 @@ class SyncComputadores extends Command
 
         // Reports apagados no Fleet saem da cópia local
         FleetResultado::whereNotIn('report_id', array_column($reports, 'id'))->delete();
+    }
+
+    /**
+     * Copia todas as máquinas do domínio samba para dominio_computadores, trocando a cópia inteira:
+     * o que foi apagado no domínio some daqui. Se o LDAP não responder, mantém a cópia anterior.
+     */
+    private function sincronizarDominio(): void
+    {
+        $this->info('Consultando as máquinas do domínio (LDAP)...');
+        try {
+            $maquinas = app(SambaLdap::class)->todos();
+        } catch (Throwable $e) {
+            $this->warn("Domínio ignorado: {$e->getMessage()}");
+            return;
+        }
+
+        $agora = now();
+        $linhas = array_map(fn ($m) => $m + ['created_at' => $agora, 'updated_at' => $agora], $maquinas);
+        DB::transaction(function () use ($linhas) {
+            DominioComputador::query()->delete();
+            foreach (array_chunk($linhas, 300) as $lote) {
+                DominioComputador::insert($lote);
+            }
+        });
+        $this->info('Domínio: ' . count($linhas) . ' máquinas.');
     }
 
     /**

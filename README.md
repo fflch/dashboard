@@ -22,7 +22,7 @@ Pessoas falecidas (`COMPLPESSOA.dtaflc`) nunca aparecem: nem na lista de pessoas
 - **Resumo** (página inicial): quantos computadores e notebooks cada setor e cada pessoa têm. Na tabela por pessoa, que porcentagem dos equipamentos dela é usada por outras pessoas, com contas genéricas (mais de 25% dos logins, como na aba *Usado por outros*) e sem nenhum login registrado (uso desconhecido).
 - **Por pessoa:** em ordem alfabética, com quantos computadores e notebooks cada pessoa tem.
 - **Por setor:** os equipamentos agrupados pelo setor do responsável (`LOCALIZAPESSOA`).
-- **Lista:** todos os equipamentos, dos mais antigos para os mais novos.
+- **Lista:** todos os equipamentos, dos mais antigos para os mais novos. A subaba **No domínio, fora do patrimônio** mostra as máquinas do domínio samba que não identificamos entre os computadores ativos do patrimônio (sem patrimônio no nome, ou com um baixado/transferido/de outro tipo de bem), com o filtro **sem login há X meses ou mais** (inclui as que nunca logaram): candidatas a serem apagadas do domínio. Essa lista não depende do vínculo.
 - **Usado por outros:** equipamentos em que mais de 25% dos logins (report *todos logins* do Fleet; o limite é ajustável) não são do responsável no patrimônio. O filtro **Quem entrou** separa o tipo de acesso: **funcionários**, **docentes**, **estagiários**, **outros vínculos** (alunos, pós-doutorandos etc.) e **contas genéricas**. A conta do domínio de uma pessoa é o número USP (`SMBDOMAIN\5385361` → codpes `5385361`), e o vínculo dela vem do replicado; as demais contas (ex.: `SMBDOMAIN\ti`) são genéricas. O mesmo login repetido pelo Windows conta uma vez. Mostra quem mais entrou em cada máquina, com o vínculo.
 - **Sem computador:** docentes ou funcionários ativos sem nenhum equipamento no nome, com os computadores em que entraram (logins do Fleet) e o responsável por eles.
 
@@ -112,6 +112,8 @@ Se o replicado não responder, o comando para sem alterar nada. Se uma das fonte
 O sync lê os objetos `computer` do domínio pelo LDAP (só busca, nunca escreve). Preencha as variáveis `LDAP_*` no `.env` (peça à STI). A imagem docker já instala a extensão `ldap` do PHP; fora do docker, instale `php-ldap`.
 
 O hostname é casado pelo `sAMAccountName` (nome da conta da máquina, que mantém o patrimônio mesmo se ela for renomeada) e, se não tiver patrimônio, pelo `cn`. O samba **não** registra qual usuário entrou em cada máquina: o último login é o da própria máquina no domínio.
+
+Além de casar com o patrimônio, o sync copia todas as máquinas do domínio para `dominio_computadores` (nome, conta, último login, data de entrada no domínio, sistema, OU e se a conta está desativada), trocando a cópia inteira a cada vez: máquina apagada no domínio some do dashboard no sync seguinte. Se o LDAP falhar, a cópia anterior fica.
 
 ### Fleet
 

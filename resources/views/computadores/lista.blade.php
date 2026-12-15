@@ -9,6 +9,7 @@
 
 @section('content')
 @include('computadores._cabecalho')
+@include('computadores._sub_lista')
 
 <p class="text-muted">{{ $computadores->count() }} {{ $computadores->count() === 1 ? 'equipamento' : 'equipamentos' }}, dos mais antigos para os mais novos</p>
 

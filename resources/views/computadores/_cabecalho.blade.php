@@ -93,7 +93,7 @@
            href="{{ route('computadores.setores', request()->query()) }}"><i class="fas fa-sitemap"></i> Por setor</a>
     </li>
     <li class="nav-item">
-        <a class="nav-link @if(request()->routeIs('computadores.lista')) active @endif"
+        <a class="nav-link @if(request()->routeIs('computadores.lista*')) active @endif"
            href="{{ route('computadores.lista', request()->query()) }}"><i class="fas fa-list"></i> Lista</a>
     </li>
     <li class="nav-item">
@@ -109,6 +109,8 @@
     </li>
 </ul>
 
+{{-- A lista do domínio tem filtros próprios (computadores/dominio.blade.php) --}}
+@unless (request()->routeIs('computadores.lista.dominio'))
 <form method="GET" class="filtros form-inline mb-3">
     <input type="hidden" name="vinculo" value="{{ $filtros['vinculo'] }}">
     <input type="text" name="busca" value="{{ $filtros['busca'] }}" class="form-control form-control-sm mr-2 mb-1"
@@ -167,3 +169,4 @@
         <a href="{{ url()->current() . '?vinculo=' . $filtros['vinculo'] }}" class="btn btn-sm btn-link mb-1">Limpar</a>
     @endif
 </form>
+@endunless
