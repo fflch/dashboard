@@ -13,7 +13,6 @@ class Computador extends Model
     protected $fillable = [
         'numpat', 'tipo', 'coditmmat', 'codpes', 'responsavel', 'vinculo', 'setor', 'data_aquisicao', 'marca', 'modelo',
         'samba_hostname', 'ultimo_login', 'sistema_operacional', 'antivirus',
-        'ip', 'mac', 'local', 'descricao_rede',
     ];
 
     protected $casts = [

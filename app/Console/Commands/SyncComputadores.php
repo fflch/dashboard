@@ -3,8 +3,12 @@
 namespace App\Console\Commands;
 
 use App\Models\Computador;
+use App\Models\ContaLogin;
+use App\Models\FleetResultado;
 use App\Models\Pessoa;
+use App\Services\Fleet;
 use App\Services\Fontes\FonteComputadores;
+use App\Support\Patrimonio;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -14,10 +18,14 @@ class SyncComputadores extends Command
 {
     protected $signature = 'computadores:sync';
 
-    protected $description = 'Copia do replicado os computadores e notebooks ativos do patrimônio e junta os dados de samba, withsecure e copaco';
+    protected $description = 'Copia do replicado os computadores e notebooks ativos do patrimônio, junta os dados de samba e withsecure e guarda os resultados dos reports do Fleet';
 
-    public function handle(): int
+    public function handle(Fleet $fleet): int
     {
+        // Independe do replicado: roda antes para não ser pulado se ele falhar
+        $this->sincronizarFleet($fleet);
+        $this->sincronizarContasLogin();
+
         $itens = implode(',', array_merge(Computador::ITENS_COMPUTADOR, Computador::ITENS_NOTEBOOK));
 
         $query = "SELECT b.numpat, b.coditmmat, b.codpes, p.nompesttd,
@@ -117,6 +125,106 @@ class SyncComputadores extends Command
 
         $this->info(count($pessoas) . ' pessoas (docentes, funcionários e aposentados) e ' . count($registros) . ' computadores sincronizados.');
         return self::SUCCESS;
+    }
+
+    /**
+     * Copia os resultados de todos os reports do Fleet para fleet_resultados.
+     * Se o Fleet não responder, mantém a cópia anterior; um report que falhar mantém as linhas dele.
+     */
+    private function sincronizarFleet(Fleet $fleet): void
+    {
+        $this->info('Consultando os reports do Fleet...');
+        try {
+            $reports = $fleet->reports();
+        } catch (Throwable $e) {
+            $this->warn("Fleet ignorado: {$e->getMessage()}");
+            return;
+        }
+
+        $agora = now();
+        foreach ($reports as $report) {
+            try {
+                $resposta = $fleet->resultados((int) $report['id']);
+            } catch (Throwable $e) {
+                $this->warn("Fleet: report \"{$report['name']}\" ignorado: {$e->getMessage()}");
+                continue;
+            }
+
+            $linhas = array_map(fn ($r) => [
+                'report_id' => (int) $report['id'],
+                'report' => $report['name'],
+                'host_id' => (int) $r['host_id'],
+                'host_name' => $r['host_name'],
+                'numpat' => Patrimonio::normalizar($r['host_name']),
+                'colunas' => json_encode($r['columns'] ?? [], JSON_UNESCAPED_UNICODE),
+                'coletado_em' => isset($r['last_fetched']) ? \Illuminate\Support\Carbon::parse($r['last_fetched'])->setTimezone(config('app.timezone')) : null,
+                'created_at' => $agora,
+                'updated_at' => $agora,
+            ], $resposta['results'] ?? []);
+
+            DB::transaction(function () use ($report, $linhas) {
+                FleetResultado::where('report_id', $report['id'])->delete();
+                foreach (array_chunk($linhas, 300) as $lote) {
+                    FleetResultado::insert($lote);
+                }
+            });
+
+            $hosts = count(array_unique(array_column($linhas, 'host_id')));
+            $cortado = !empty($resposta['report_clipped']) ? ' (cortado pelo Fleet em 1000 linhas)' : '';
+            $this->info("Fleet: report \"{$report['name']}\": " . count($linhas) . " linhas de {$hosts} hosts{$cortado}.");
+        }
+
+        // Reports apagados no Fleet saem da cópia local
+        FleetResultado::whereNotIn('report_id', array_column($reports, 'id'))->delete();
+    }
+
+    /**
+     * Vínculo (replicado) de cada número USP que aparece nos logins das máquinas: docente, funcionário,
+     * estagiário ou outro (aluno, pós-doc...). Se o replicado não responder, mantém a cópia anterior.
+     */
+    private function sincronizarContasLogin(): void
+    {
+        $codpes = FleetResultado::where('report', config('dashboard.fleet_report_logins'))->get()
+            ->map(fn ($r) => \App\Support\LoginsFleet::codpes((string) ($r->colunas['username'] ?? '')))
+            ->filter()->unique()->values()->all();
+        if (!$codpes) {
+            return;
+        }
+
+        $this->info('Consultando o vínculo de ' . count($codpes) . ' pessoas que logaram nas máquinas...');
+        $unidade = (int) env('REPLICADO_CODUNDCLG', 8);
+        $vinculos = [];
+        $nomes = [];
+        foreach (array_chunk($codpes, 500) as $lote) {
+            $lista = implode(',', $lote);
+            // vínculos da unidade primeiro
+            $query = "SELECT codpes, nompes, tipvinext, nomabvset FROM LOCALIZAPESSOA
+                       WHERE codpes IN ({$lista})
+                       ORDER BY CASE WHEN codundclg = {$unidade} THEN 0 ELSE 1 END";
+            foreach (Replicado::fetchAll($query) as $l) {
+                $vinculos[(int) $l['codpes']][] = $l;
+                $nomes[(int) $l['codpes']] ??= self::texto($l['nompes']);
+            }
+            foreach (Replicado::fetchAll("SELECT codpes, nompesttd FROM PESSOA WHERE codpes IN ({$lista})") as $l) {
+                $nomes[(int) $l['codpes']] ??= self::texto($l['nompesttd']);
+            }
+        }
+        if (!$nomes) {
+            $this->warn('O replicado não retornou nenhuma das pessoas que logaram. Vínculos mantidos.');
+            return;
+        }
+
+        $agora = now();
+        $linhas = array_map(fn ($c) => ['codpes' => $c, 'nome' => $nomes[$c] ?? null]
+            + ContaLogin::classificar($vinculos[$c] ?? [])
+            + ['created_at' => $agora, 'updated_at' => $agora], $codpes);
+
+        DB::transaction(function () use ($linhas, $codpes) {
+            ContaLogin::upsert($linhas, ['codpes'], ['nome', 'tipo', 'vinculo', 'setor', 'updated_at']);
+            ContaLogin::whereNotIn('codpes', $codpes)->delete();
+        });
+        $porTipo = collect($linhas)->countBy('tipo')->map(fn ($n, $t) => "{$n} {$t}")->implode(', ');
+        $this->info("Vínculos de quem logou: {$porTipo}.");
     }
 
     /**

@@ -19,7 +19,7 @@
             @forelse ($computadores as $computador)
                 @include('computadores._linha', ['mostrarResponsavel' => true])
             @empty
-                <tr><td colspan="10" class="text-muted">Nenhum computador encontrado.</td></tr>
+                <tr><td colspan="8" class="text-muted">Nenhum computador encontrado.</td></tr>
             @endforelse
         </tbody>
     </table>

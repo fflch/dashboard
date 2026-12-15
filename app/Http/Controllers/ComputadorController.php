@@ -3,7 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Computador;
+use App\Models\ContaLogin;
+use App\Models\FleetResultado;
 use App\Models\Pessoa;
+use App\Support\LoginsFleet;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
@@ -18,8 +21,9 @@ class ComputadorController extends Controller
             ->orderBy('responsavel')
             ->orderBy('tipo')
             ->orderBy('numpat')
-            ->get()
-            ->groupBy(fn ($c) => $c->codpes ?? 0);
+            ->get();
+        $this->anexarUso($pessoas, $filtros);
+        $pessoas = $pessoas->groupBy(fn ($c) => $c->codpes ?? 0);
 
         return view('computadores.por-pessoa', $this->comum($filtros) + ['pessoas' => $pessoas]);
     }
@@ -35,8 +39,9 @@ class ComputadorController extends Controller
             ->orderBy('responsavel')
             ->orderBy('tipo')
             ->orderBy('numpat')
-            ->get()
-            ->groupBy(fn ($c) => $c->setor ?? '');
+            ->get();
+        $this->anexarUso($setores, $filtros);
+        $setores = $setores->groupBy(fn ($c) => $c->setor ?? '');
 
         return view('computadores.por-setor', $this->comum($filtros) + ['setores' => $setores]);
     }
@@ -59,6 +64,8 @@ class ComputadorController extends Controller
         return view('computadores.resumo', $this->comum($filtros) + [
             'porPessoa' => $contar('codpes, responsavel, setor'),
             'porSetor' => $contar('setor'),
+            'uso' => $this->usoPorPessoa($filtros),
+            'percentual' => $this->percentual($request),
         ]);
     }
 
@@ -71,8 +78,142 @@ class ComputadorController extends Controller
             ->orderBy('data_aquisicao')
             ->orderBy('numpat')
             ->get();
+        $this->anexarUso($computadores, $filtros);
 
         return view('computadores.lista', $this->comum($filtros) + ['computadores' => $computadores]);
+    }
+
+    /**
+     * Computadores em que mais de $percentual% dos logins são de quem não é o responsável no
+     * patrimônio, contando só os tipos de acesso escolhidos (funcionário, docente, estagiário,
+     * outro vínculo ou conta genérica; padrão: todos).
+     */
+    public function loginsDeOutros(Request $request)
+    {
+        $filtros = $this->filtros($request);
+        $percentual = $this->percentual($request);
+        $tipos = array_values(array_intersect((array) $request->input('acesso'), array_keys(ContaLogin::TIPOS)))
+            ?: array_keys(ContaLogin::TIPOS);
+        [$computadores, $resumos] = $this->logins($filtros);
+
+        $codpes = collect($resumos)->flatMap(fn ($r) => array_keys($r['por_pessoa']))->unique();
+        $contas = ContaLogin::whereIn('codpes', $codpes)->get()->keyBy('codpes');
+        $tipoDe = fn ($quem) => is_int($quem) ? ($contas[$quem]->tipo ?? 'outro') : 'generica';
+
+        $linhas = collect();
+        $porTipo = array_fill_keys(array_keys(ContaLogin::TIPOS), 0); // computadores acima do limite em cada tipo
+        foreach ($resumos as $numpat => $resumo) {
+            $computador = $computadores[$numpat];
+            $total = $resumo['total'] + $resumo['total_genericos'];
+            if ($total === 0) {
+                continue;
+            }
+            // [codpes ou conta genérica => logins], sem o responsável, quem mais entrou primeiro
+            $outros = array_diff_key($resumo['por_pessoa'], [$computador->codpes => true]) + $resumo['genericos'];
+            arsort($outros);
+
+            $somaTipo = array_fill_keys(array_keys(ContaLogin::TIPOS), 0);
+            foreach ($outros as $quem => $n) {
+                $somaTipo[$tipoDe($quem)] += $n;
+            }
+            foreach ($somaTipo as $tipo => $n) {
+                if (100 * $n / $total > $percentual) {
+                    $porTipo[$tipo]++;
+                }
+            }
+
+            $escolhidos = array_sum(array_intersect_key($somaTipo, array_flip($tipos)));
+            $pct = round(100 * $escolhidos / $total);
+            if (100 * $escolhidos / $total <= $percentual) {
+                continue;
+            }
+            $linhas->push((object) [
+                'computador' => $computador,
+                'total' => $total,
+                'de_outros' => $pct,
+                'ultimo' => $resumo['ultimo'],
+                'outros' => array_filter($outros, fn ($n, $quem) => in_array($tipoDe($quem), $tipos), ARRAY_FILTER_USE_BOTH),
+            ]);
+        }
+
+        return view('computadores.logins', $this->comum($filtros) + [
+            'linhas' => $linhas->sortBy([['de_outros', 'desc'], ['total', 'desc']])->values(),
+            'contas' => $contas,
+            'tipoDe' => $tipoDe,
+            'tipos' => $tipos,
+            'porTipo' => $porTipo,
+            'percentual' => $percentual,
+            'comLogins' => count($resumos),
+        ]);
+    }
+
+    /**
+     * Por responsável (codpes, 0 = sem responsável), quantos dos seus equipamentos têm mais de
+     * $percentual% dos logins de outras pessoas, de contas genéricas, e quantos não têm login registrado.
+     * Um equipamento pode contar em "outros" e em "genéricos" ao mesmo tempo.
+     *
+     * @return array<int, array{outros: int, genericos: int, desconhecido: int}>
+     */
+    private function usoPorPessoa(array $filtros): array
+    {
+        $computadores = $this->consulta($filtros)->get(['numpat', 'codpes']);
+        $this->anexarUso($computadores, $filtros);
+
+        $uso = [];
+        foreach ($computadores as $computador) {
+            $dele = $uso[$computador->codpes ?? 0] ?? ['outros' => 0, 'genericos' => 0, 'desconhecido' => 0];
+            $dele['outros'] += (int) $computador->uso['outros'];
+            $dele['genericos'] += (int) $computador->uso['genericos'];
+            $dele['desconhecido'] += (int) $computador->uso['desconhecido'];
+            $uso[$computador->codpes ?? 0] = $dele;
+        }
+
+        return $uso;
+    }
+
+    /**
+     * Põe em cada computador ($c->uso) quem usa a máquina, pelos logins registrados:
+     * outros/genericos = mais de $percentual% dos logins de outras pessoas / de contas genéricas;
+     * desconhecido = nenhum login registrado.
+     */
+    private function anexarUso($computadores, array $filtros): void
+    {
+        $percentual = $this->percentual(request());
+        [, $resumos] = $this->logins($filtros);
+
+        foreach ($computadores as $computador) {
+            $resumo = $resumos[$computador->numpat] ?? null;
+            $total = $resumo ? $resumo['total'] + $resumo['total_genericos'] : 0;
+            $deOutros = $total ? round(100 * ($resumo['total'] - ($resumo['por_pessoa'][$computador->codpes] ?? 0)) / $total) : 0;
+            $deGenericos = $total ? round(100 * $resumo['total_genericos'] / $total) : 0;
+            $computador->uso = [
+                'total' => $total,
+                'de_outros' => $deOutros,
+                'de_genericos' => $deGenericos,
+                'outros' => $total && $deOutros > $percentual,
+                'genericos' => $total && $deGenericos > $percentual,
+                'desconhecido' => $total === 0,
+            ];
+        }
+    }
+
+    private function percentual(Request $request): int
+    {
+        return min(99, max(0, (int) $request->input('percentual', 25)));
+    }
+
+    /**
+     * Computadores (com os filtros) que têm logins registrados, e o resumo dos logins de cada um:
+     * [[numpat => Computador], [numpat => LoginsFleet::resumir()]].
+     */
+    private function logins(array $filtros): array
+    {
+        $logins = FleetResultado::where('report', config('dashboard.fleet_report_logins'))
+            ->whereNotNull('numpat')->get()->groupBy('numpat');
+        $computadores = $this->consulta($filtros)->whereIn('numpat', $logins->keys())->get()->keyBy('numpat');
+        $resumos = $computadores->map(fn ($c, $numpat) => LoginsFleet::resumir($logins[$numpat]))->all();
+
+        return [$computadores, $resumos];
     }
 
     /** Docentes e funcionários ativos que não têm nenhum computador ou notebook no nome */
@@ -88,7 +229,19 @@ class ComputadorController extends Controller
             ->orderBy('nome')
             ->get();
 
-        return view('computadores.sem-computador', $this->comum($filtros) + ['pessoas' => $pessoas]);
+        // Computadores em que cada uma entrou (report de logins do Fleet) e o responsável por eles
+        $maquinas = LoginsFleet::maquinasPorPessoa(
+            FleetResultado::where('report', config('dashboard.fleet_report_logins'))->get()
+        );
+        $maquinas = array_intersect_key($maquinas, array_flip($pessoas->pluck('codpes')->all()));
+        $computadores = Computador::whereIn('numpat', collect($maquinas)->flatten(1)->pluck('numpat')->filter()->unique())
+            ->get()->keyBy('numpat');
+
+        return view('computadores.sem-computador', $this->comum($filtros) + [
+            'pessoas' => $pessoas,
+            'maquinas' => $maquinas,
+            'computadores' => $computadores,
+        ]);
     }
 
     private function filtros(Request $request): array
@@ -127,8 +280,7 @@ class ComputadorController extends Controller
                 $numero = ltrim(preg_replace('/\D/', '', $busca), '0');
                 $q->where(function ($q) use ($busca, $numero) {
                     $q->where('responsavel', 'like', "%{$busca}%")
-                        ->orWhere('setor', $busca)
-                        ->orWhere('local', 'like', "%{$busca}%");
+                        ->orWhere('setor', $busca);
                     if ($numero !== '') {
                         $q->orWhere('numpat', 'like', "%{$numero}%");
                     }

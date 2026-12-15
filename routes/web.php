@@ -12,4 +12,7 @@ Route::redirect('/computadores/resumo', '/computadores');
 Route::get('/computadores/pessoas', [ComputadorController::class, 'porPessoa'])->name('computadores.pessoas');
 Route::get('/computadores/setores', [ComputadorController::class, 'porSetor'])->name('computadores.setores');
 Route::get('/computadores/lista', [ComputadorController::class, 'lista'])->name('computadores.lista');
+Route::get('/computadores/logins', [ComputadorController::class, 'loginsDeOutros'])->name('computadores.logins');
+// A antiga aba de contas genéricas virou um filtro da aba de logins
+Route::get('/computadores/contas-genericas', fn () => redirect()->route('computadores.logins', request()->query() + ['acesso' => ['generica']]));
 Route::get('/computadores/sem-computador', [ComputadorController::class, 'semComputador'])->name('computadores.sem-computador');

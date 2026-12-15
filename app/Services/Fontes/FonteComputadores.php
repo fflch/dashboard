@@ -3,7 +3,7 @@
 namespace App\Services\Fontes;
 
 /**
- * Uma fonte de dados extra dos computadores (samba, withsecure, copaco...).
+ * Uma fonte de dados extra dos computadores (samba, withsecure...).
  * Hoje as implementações leem CSVs exportados; para usar o serviço real basta
  * escrever outra implementação e trocá-la em config/dashboard.php.
  */

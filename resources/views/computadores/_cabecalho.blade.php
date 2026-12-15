@@ -6,7 +6,9 @@
     <div>
         <h1 class="h3 mb-1"><i class="fas fa-desktop text-primary"></i> Computadores</h1>
         <small class="text-muted">
-            Patrimônio (replicado) + domínio (samba) + antivírus (WithSecure) + rede (copaco).
+            Patrimônio (replicado, dados do
+            <a href="https://uspdigital.usp.br/mercurioweb/aiPatrimonio.jsp" target="_blank" rel="noopener">sistema de patrimônio da USP – Mercúrio</a>)
+            + domínio (samba) + antivírus (WithSecure) + logins nas máquinas.
             @if ($atualizadoEm)
                 Atualizado em {{ \Illuminate\Support\Carbon::parse($atualizadoEm)->format('d/m/Y H:i') }}.
             @else
@@ -95,6 +97,10 @@
            href="{{ route('computadores.lista', request()->query()) }}"><i class="fas fa-list"></i> Lista</a>
     </li>
     <li class="nav-item">
+        <a class="nav-link @if(request()->routeIs('computadores.logins')) active @endif"
+           href="{{ route('computadores.logins', request()->query()) }}"><i class="fas fa-user-secret"></i> Usado por outros</a>
+    </li>
+    <li class="nav-item">
         <a class="nav-link @if(request()->routeIs('computadores.sem-computador')) active @endif"
            href="{{ route('computadores.sem-computador', ['vinculo' => $filtros['vinculo']]) }}">
             <i class="fas fa-user-slash"></i> Sem computador
@@ -106,7 +112,7 @@
 <form method="GET" class="filtros form-inline mb-3">
     <input type="hidden" name="vinculo" value="{{ $filtros['vinculo'] }}">
     <input type="text" name="busca" value="{{ $filtros['busca'] }}" class="form-control form-control-sm mr-2 mb-1"
-           placeholder="{{ request()->routeIs('computadores.sem-computador') ? 'Nome ou setor' : 'Patrimônio, pessoa, setor ou local' }}" style="min-width: 240px">
+           placeholder="{{ request()->routeIs('computadores.sem-computador') ? 'Nome ou setor' : 'Patrimônio, pessoa ou setor' }}" style="min-width: 240px">
     @unless (request()->routeIs('computadores.sem-computador'))
     <select name="tipo" class="form-control form-control-sm mr-3 mb-1">
         <option value="">Computadores e notebooks</option>
@@ -138,6 +144,24 @@
            class="form-control form-control-sm mr-1 mb-1" style="width: 70px">
     <label class="mr-3 mb-1" for="f-idade">anos ou mais</label>
     @endunless
+    @if (request()->routeIs('computadores.logins'))
+    <div class="w-100 d-flex flex-wrap align-items-center mt-2 pt-2 border-top acessos">
+        <span class="mr-3 mb-1 font-weight-bold">Quem entrou:</span>
+        @foreach (\App\Models\ContaLogin::TIPOS as $chave => $rotulo)
+            <div class="custom-control custom-checkbox mr-3 mb-1">
+                <input type="checkbox" class="custom-control-input" id="f-acesso-{{ $chave }}" name="acesso[]" value="{{ $chave }}" @checked(in_array($chave, $tipos))>
+                <label class="custom-control-label" for="f-acesso-{{ $chave }}">
+                    <span class="acesso acesso-{{ $chave }}">{{ $rotulo }}</span>
+                    <span class="text-muted">({{ $porTipo[$chave] }})</span>
+                </label>
+            </div>
+        @endforeach
+        <label class="ml-auto mr-1 mb-1" for="f-percentual">com mais de</label>
+        <input type="number" min="0" max="99" id="f-percentual" name="percentual" value="{{ $percentual }}"
+               class="form-control form-control-sm mr-1 mb-1" style="width: 70px">
+        <label class="mb-1" for="f-percentual">% dos logins</label>
+    </div>
+    @endif
     <button class="btn btn-sm btn-primary mr-2 mb-1"><i class="fas fa-filter"></i> Filtrar</button>
     @if (array_filter(\Illuminate\Support\Arr::except($filtros, 'vinculo'), fn ($v) => $v !== null && $v !== '' && $v !== false))
         <a href="{{ url()->current() . '?vinculo=' . $filtros['vinculo'] }}" class="btn btn-sm btn-link mb-1">Limpar</a>

@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+    // Fleet (osquery): o sync guarda localmente os resultados dos reports
+    'fleet' => [
+        'url' => env('FLEET_URL'),
+        'token' => env('FLEET_TOKEN'),
+    ],
+
 ];

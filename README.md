@@ -13,17 +13,18 @@ Computadores e notebooks ativos do patrimônio, cruzados com outras fontes:
 | Replicado (`BEMPATRIMONIADO`, `PESSOA`, `LOCALIZAPESSOA`) | patrimônio, tipo, responsável, vínculo, data de aquisição, marca/modelo |
 | Samba (LDAP, só leitura) | último login da máquina no domínio da FFLCH e sistema operacional |
 | WithSecure (`withsecure.csv`) | antivírus instalado e versão |
-| Copaco (`copaco.csv`) | IP, MAC e local na rede |
+| Fleet (API, só leitura) | resultados dos reports do osquery: logins em cada máquina (aba *Usado por outros*), IP, MAC, programas instalados |
 
 Os vínculos nunca aparecem juntos: escolha no topo da página (o padrão é **Funcionários**). O vínculo é o do responsável no `LOCALIZAPESSOA` da unidade: **Docentes** e **Funcionários** ativos, **Aposentados** (docentes e servidores) e **Outros** (sem vínculo ativo nem aposentadoria na FFLCH, ex.: docentes de outras unidades). Quem tem mais de um fica com o primeiro dessa ordem.
 
-Pessoas falecidas (`COMPLPESSOA.dtaflc`) nunca aparecem: nem na lista de pessoas nem como responsáveis (os equipamentos delas ficam fora do dashboard). Há cinco abas:
+Pessoas falecidas (`COMPLPESSOA.dtaflc`) nunca aparecem: nem na lista de pessoas nem como responsáveis (os equipamentos delas ficam fora do dashboard). Há seis abas:
 
-- **Resumo** (página inicial): quantos computadores e notebooks cada setor e cada pessoa têm.
+- **Resumo** (página inicial): quantos computadores e notebooks cada setor e cada pessoa têm. Na tabela por pessoa, que porcentagem dos equipamentos dela é usada por outras pessoas, com contas genéricas (mais de 25% dos logins, como na aba *Usado por outros*) e sem nenhum login registrado (uso desconhecido).
 - **Por pessoa:** em ordem alfabética, com quantos computadores e notebooks cada pessoa tem.
 - **Por setor:** os equipamentos agrupados pelo setor do responsável (`LOCALIZAPESSOA`).
 - **Lista:** todos os equipamentos, dos mais antigos para os mais novos.
-- **Sem computador:** docentes ou funcionários ativos sem nenhum equipamento no nome.
+- **Usado por outros:** equipamentos em que mais de 25% dos logins (report *todos logins* do Fleet; o limite é ajustável) não são do responsável no patrimônio. O filtro **Quem entrou** separa o tipo de acesso: **funcionários**, **docentes**, **estagiários**, **outros vínculos** (alunos, pós-doutorandos etc.) e **contas genéricas**. A conta do domínio de uma pessoa é o número USP (`SMBDOMAIN\5385361` → codpes `5385361`), e o vínculo dela vem do replicado; as demais contas (ex.: `SMBDOMAIN\ti`) são genéricas. O mesmo login repetido pelo Windows conta uma vez. Mostra quem mais entrou em cada máquina, com o vínculo.
+- **Sem computador:** docentes ou funcionários ativos sem nenhum equipamento no nome, com os computadores em que entraram (logins do Fleet) e o responsável por eles.
 
 Os filtros valem para todas as abas: tipo, sistema operacional (incluindo *sem suporte*), *em uso*, *sem antivírus*, *sem login no domínio* e *com X anos ou mais*.
 
@@ -93,8 +94,10 @@ docker exec -it dashboard php artisan computadores:sync
 O comando:
 
 1. busca no replicado os computadores e notebooks ativos e os docentes e funcionários ativos da unidade;
-2. junta os dados do samba, do WithSecure e do copaco;
-3. grava tudo nas tabelas `computadores` e `pessoas`, e apaga os equipamentos que deixaram de estar ativos.
+2. junta os dados do samba e do WithSecure;
+3. grava tudo nas tabelas `computadores` e `pessoas`, e apaga os equipamentos que deixaram de estar ativos;
+4. copia os resultados dos reports do Fleet para a tabela `fleet_resultados` (esse passo roda mesmo se o replicado falhar).
+5. busca no replicado (`LOCALIZAPESSOA` de qualquer unidade e `PESSOA`) o nome e o vínculo de cada número USP que aparece nos logins, e grava na tabela `contas_login`. O tipo segue esta ordem: docente ativo, servidor ativo (funcionário), estagiário; senão *outro vínculo* (ex.: Aluno de Graduação) ou *sem vínculo ativo*.
 
 Ele roda sozinho **todo dia às 03:00** (veja `routes/console.php`). Em desenvolvimento, quem dispara o agendamento é o container `scheduler` (`php artisan schedule:work`). Em produção, use o mesmo container ou uma entrada no cron:
 
@@ -110,9 +113,36 @@ O sync lê os objetos `computer` do domínio pelo LDAP (só busca, nunca escreve
 
 O hostname é casado pelo `sAMAccountName` (nome da conta da máquina, que mantém o patrimônio mesmo se ela for renomeada) e, se não tiver patrimônio, pelo `cn`. O samba **não** registra qual usuário entrou em cada máquina: o último login é o da própria máquina no domínio.
 
+### Fleet
+
+O sync lê pela API do Fleet 5 (https://fleet.fflch.usp.br) todos os reports salvos (`GET /api/v1/fleet/reports`) e os últimos resultados de cada um (`GET /api/v1/fleet/reports/{id}/report`). Os reports são os criados na tela **Reports** do Fleet (hoje: *hostname e macaddress*, *programas instalados*, *todos logins* e *últimos logins*); um report novo entra no próximo sync sem mudar o código.
+
+Configure no `.env`:
+
+```ini
+FLEET_URL=https://fleet.fflch.usp.br
+FLEET_TOKEN=
+```
+
+O token é de um usuário *API-only* do Fleet (`fleetctl user create --api-only ...`); para só ler, basta o papel *Observer*. Ele aparece uma vez só ao criar o usuário; guarde-o só no `.env`, nunca no git.
+
+A aba *Usado por outros* lê o report `todos logins`, que precisa ter as colunas `username` e `login`. Se ele for renomeado no Fleet, informe o nome novo em `FLEET_REPORT_LOGINS` no `.env`. IP e MAC vêm do report *hostname e macaddress* e, por enquanto, ficam só no banco (o copaco não é mais usado).
+
+Cada linha de resultado vira uma linha em `fleet_resultados`:
+
+| Coluna | Conteúdo |
+|---|---|
+| `report_id`, `report` | id e nome do report no Fleet |
+| `host_id`, `host_name` | host no Fleet (ex.: `008-049408`) |
+| `numpat` | patrimônio extraído do `host_name`, com a mesma regra das outras fontes; liga com `computadores.numpat` |
+| `colunas` | json com as colunas da consulta (variam de report para report) |
+| `coletado_em` | quando o osquery coletou o resultado (`last_fetched`) |
+
+A cada sync as linhas de cada report são trocadas pelas atuais, e as de reports apagados no Fleet somem. Se o Fleet não responder, a cópia anterior fica como estava. O Fleet guarda no máximo 1000 linhas por report; quando passa disso o sync avisa (`cortado pelo Fleet`).
+
 ### Fontes CSV
 
-Os CSVs do WithSecure e do copaco ficam em `ANTIGO/data`, ou na pasta indicada em `DASHBOARD_CSV_PATH`. Para atualizar os dados, substitua os arquivos e rode o sync.
+O CSV do WithSecure fica em `ANTIGO/data`, ou na pasta indicada em `DASHBOARD_CSV_PATH`. Para atualizar os dados, substitua o arquivo e rode o sync.
 
 O hostname é casado com o patrimônio ignorando o separador. Assim `200-052821`, `200.052821`, `200052821` e `LINUX200052821` são o mesmo patrimônio. Um nome com só 6 dígitos (ex.: `CEDHAL-048491`) recebe o prefixo `008`.
 

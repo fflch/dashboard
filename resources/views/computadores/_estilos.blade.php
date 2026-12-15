@@ -13,7 +13,7 @@
 
     .tabela-computadores { font-size: .9rem; }
     .tabela-computadores th { white-space: nowrap; font-size: .75rem; text-transform: uppercase; letter-spacing: .03em; color: #6c757d; border-top: 0; }
-    .tabela-computadores td { vertical-align: middle; }
+    .tabela-computadores td { vertical-align: middle; padding-top: .45rem; padding-bottom: .45rem; }
     .tabela-computadores .patrimonio { font-family: SFMono-Regular, Menlo, Consolas, monospace; white-space: nowrap; }
     .tabela-computadores .sub { display: block; font-size: .78rem; color: #6c757d; }
     .tabela-computadores tr.sem-controle td { background: #fff5f5; }
@@ -31,4 +31,42 @@
     .filtros label { margin-bottom: 0; }
     .badge { font-weight: 500; }
     .em-uso { color: #198754; }
+
+    /* Idade: texto colorido em vez de selo */
+    .idade { white-space: nowrap; font-weight: 500; }
+    .idade-novo { color: #198754; }
+    .idade-medio { color: #b8860b; }
+    .idade-velho { color: #dc3545; }
+    .idade-nenhuma { color: #adb5bd; }
+
+    /* Quem usa a máquina */
+    .sem-registro { color: #c0c6cc; }
+    .uso-rotulo { display: block; white-space: nowrap; font-size: .85rem; }
+    .uso-texto-laranja { color: #c35a00; }
+    .uso-texto-roxo { color: #6f42c1; }
+
+    /* Tipo de acesso de quem entrou na máquina */
+    .acesso { display: inline-block; font-size: .72rem; font-weight: 600; padding: .1rem .45rem; border-radius: 1rem; white-space: nowrap; }
+    .acesso-funcionario { background: #e7f1ff; color: #0b5ed7; }
+    .acesso-docente { background: #e6f6ee; color: #146c43; }
+    .acesso-estagiario { background: #fff3e0; color: #b35c00; }
+    .acesso-outro { background: #f1f3f5; color: #495057; }
+    .acesso-generica { background: #f1ebfa; color: #6f42c1; }
+    .quem { white-space: nowrap; margin: .1rem 0; }
+    .acessos .custom-control-label { cursor: pointer; }
+
+    /* Contagens no cabeçalho de cada pessoa/setor */
+    .contagens { display: flex; flex-wrap: wrap; gap: .25rem 1rem; font-size: .85rem; }
+
+    /* Colunas de uso do resumo por pessoa: barrinha + porcentagem */
+    .tabela-resumo .coluna-uso { min-width: 120px; }
+    .uso { display: flex; align-items: center; gap: .5rem; }
+    .uso-trilho { flex: 1; height: 6px; background: #e9ecef; border-radius: 3px; overflow: hidden; min-width: 50px; }
+    .uso-barra { height: 100%; border-radius: 3px; }
+    .uso-numero { width: 2.6rem; text-align: right; font-variant-numeric: tabular-nums; font-size: .82rem; }
+    .uso.vazio .uso-numero { color: #adb5bd; }
+    .uso-laranja { background: #fd7e14; }
+    .uso-roxo { background: #6f42c1; }
+    .uso-cinza { background: #868e96; }
+    .legenda { display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; vertical-align: middle; }
 </style>

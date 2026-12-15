@@ -15,28 +15,13 @@
 
 @forelse ($pessoas as $computadores)
     @php($primeiro = $computadores->first())
-    @php($nComp = $computadores->where('tipo', 'computador')->count())
-    @php($nNote = $computadores->where('tipo', 'notebook')->count())
-    @php($nEmUso = $computadores->filter->em_uso->count())
-    @php($nSemControle = $computadores->filter->sem_controle->count())
     <div class="pessoa" id="pessoa-{{ $primeiro->codpes ?? 0 }}">
         <div class="pessoa-cabecalho">
             <span class="nome">
                 <i class="fas fa-user-circle text-muted"></i> {{ $primeiro->responsavel ?? 'Sem responsável' }}
                 @if ($primeiro->setor)<small class="text-muted font-weight-normal">· {{ $primeiro->setor }}</small>@endif
             </span>
-            @if ($nComp)
-                <span class="badge badge-pill badge-secondary"><i class="fas fa-desktop"></i> {{ $nComp }} {{ $nComp === 1 ? 'computador' : 'computadores' }}</span>
-            @endif
-            @if ($nNote)
-                <span class="badge badge-pill badge-info"><i class="fas fa-laptop"></i> {{ $nNote }} {{ $nNote === 1 ? 'notebook' : 'notebooks' }}</span>
-            @endif
-            @if ($nEmUso)
-                <span class="badge badge-pill badge-success"><i class="fas fa-flag"></i> {{ $nEmUso }} em uso</span>
-            @endif
-            @if ($nSemControle)
-                <span class="badge badge-pill badge-danger"><i class="fas fa-exclamation-triangle"></i> {{ $nSemControle }} sem antivírus e sem login</span>
-            @endif
+            @include('computadores._grupo_contagens')
         </div>
         <div class="table-responsive">
             <table class="table table-sm table-hover tabela-computadores">
