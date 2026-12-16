@@ -15,7 +15,7 @@ services:
       HOME: /tmp
     user: "${UID:-1000}:${GID:-1000}"
 
-  # Roda as tarefas agendadas (routes/console.php), ex.: computadores:sync às 03:00
+  # Roda as tarefas agendadas (routes/console.php), ex.: computadores:sync a cada 15 minutos
   scheduler:
     build: .
     image: dashboard:latest

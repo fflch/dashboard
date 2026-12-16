@@ -99,7 +99,7 @@ O comando:
 4. copia os resultados dos reports do Fleet para a tabela `fleet_resultados` (esse passo roda mesmo se o replicado falhar).
 5. busca no replicado (`LOCALIZAPESSOA` de qualquer unidade e `PESSOA`) o nome e o vínculo de cada número USP que aparece nos logins, e grava na tabela `contas_login`. O tipo segue esta ordem: docente ativo, servidor ativo (funcionário), estagiário; senão *outro vínculo* (ex.: Aluno de Graduação) ou *sem vínculo ativo*.
 
-Ele roda sozinho **todo dia às 03:00** (veja `routes/console.php`). Em desenvolvimento, quem dispara o agendamento é o container `scheduler` (`php artisan schedule:work`). Em produção, use o mesmo container ou uma entrada no cron:
+Ele roda sozinho **a cada 15 minutos** (veja `routes/console.php`). Em desenvolvimento, quem dispara o agendamento é o container `scheduler` (`php artisan schedule:work`). Em produção, use o mesmo container ou uma entrada no cron:
 
 ```cron
 * * * * * cd /var/www/html && php artisan schedule:run >> /dev/null 2>&1
@@ -146,7 +146,7 @@ A cada sync as linhas de cada report são trocadas pelas atuais, e as de reports
 
 O menu **Admin > Logins dos funcionários** (`/admin/logins`) lista os funcionários ativos e, para cada um, os logins do mês por dia e computador, com exportação para Excel (do mês ou de todo o histórico). Um gráfico mostra o primeiro login de cada dia do mês, com a média e a mediana do horário (acesso remoto por RDP não conta). Só entra quem tem a permissão `admin` da senha única (`SENHAUNICA_ADMINS`).
 
-Os logins ficam na tabela `logins`, que só acumula: o que sai do Fleet continua guardado aqui. Ela é alimentada de hora em hora pelo `scheduler`, e também pelo `computadores:sync`:
+Os logins ficam na tabela `logins`, que só acumula: o que sai do Fleet continua guardado aqui. Ela é alimentada a cada 15 minutos pelo `scheduler`, e também pelo `computadores:sync`:
 
 ```bash
 docker exec -it dashboard php artisan logins:sync
