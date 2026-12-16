@@ -1,0 +1,117 @@
+<?php
+
+namespace App\Models;
+
+use App\Support\LoginsFleet;
+use App\Support\Patrimonio;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+
+/** Um login numa máquina, guardado para sempre a partir dos reports do Fleet */
+class Login extends Model
+{
+    protected $table = 'logins';
+
+    protected $fillable = ['codpes', 'usuario', 'host_id', 'host_name', 'numpat', 'login_em', 'tipo', 'origem'];
+
+    protected $casts = ['login_em' => 'datetime'];
+
+    /**
+     * De onde veio o login, pelas colunas do report: [origem => [coluna do usuário, coluna do horário]].
+     * evento = log de segurança do Windows (todos os logins); sessao e registro só trazem o último de
+     * cada máquina, mas cobrem as que o Fleet cortou do report de eventos.
+     */
+    public const ORIGENS = [
+        'evento' => ['username', 'login'],
+        'sessao' => ['ultimo_usuario', 'ultimo_login'],
+        'registro' => ['username', 'ultimo_login'],
+    ];
+
+    /** Fontes diferentes marcam o mesmo login com alguns segundos ou minutos de diferença */
+    private const TOLERANCIA_SEGUNDOS = 300;
+
+    /**
+     * Acrescenta ao histórico os logins de um report do Fleet, ignorando os já guardados.
+     * Reports sem colunas de login não acrescentam nada.
+     *
+     * @param  array  $resultados  "results" da API: [[host_id, host_name, columns => [...]], ...]
+     * @return int quantos eram novos
+     */
+    public static function registrar(array $resultados): int
+    {
+        $agora = now();
+        $linhas = [];
+        foreach ($resultados as $r) {
+            $colunas = $r['columns'] ?? [];
+            foreach (self::ORIGENS as $origem => [$colunaUsuario, $colunaQuando]) {
+                $usuario = trim((string) ($colunas[$colunaUsuario] ?? ''));
+                $quando = (string) ($colunas[$colunaQuando] ?? '');
+                if ($usuario === '' || !Carbon::canBeCreatedFromFormat($quando, 'Y-m-d H:i:s')) {
+                    continue;
+                }
+                $linhas[] = [
+                    'codpes' => LoginsFleet::codpes($usuario),
+                    'usuario' => mb_substr($usuario, 0, 150),
+                    'host_id' => (int) $r['host_id'],
+                    'host_name' => mb_substr($r['host_name'], 0, 100),
+                    'numpat' => Patrimonio::normalizar($r['host_name']),
+                    'login_em' => $quando,
+                    'tipo' => $colunas['tipo'] ?? null,
+                    'origem' => $origem,
+                    'created_at' => $agora,
+                    'updated_at' => $agora,
+                ];
+            }
+        }
+
+        $novos = 0;
+        foreach (array_chunk($linhas, 300) as $lote) {
+            $novos += self::insertOrIgnore($lote);
+        }
+
+        return $novos;
+    }
+
+    /**
+     * Tira as repetições do mesmo login vindo de fontes diferentes: os eventos ficam sempre; os das
+     * outras fontes só se não houver outro da mesma conta e máquina em volta do mesmo horário.
+     *
+     * @param  Collection<int, Login>  $logins
+     * @return Collection<int, Login> em ordem de horário
+     */
+    public static function semRepeticoes(Collection $logins): Collection
+    {
+        $prioridade = array_flip(array_keys(self::ORIGENS));
+        $aceitos = [];
+
+        return $logins->sortBy(fn ($l) => $prioridade[$l->origem])
+            ->filter(function ($l) use (&$aceitos) {
+                $chave = mb_strtolower($l->usuario . '|' . $l->host_name);
+                $segundos = $l->login_em->getTimestamp();
+                if ($l->origem !== 'evento') {
+                    foreach ($aceitos[$chave] ?? [] as $outro) {
+                        if (abs($outro - $segundos) <= self::TOLERANCIA_SEGUNDOS) {
+                            return false;
+                        }
+                    }
+                }
+                $aceitos[$chave][] = $segundos;
+
+                return true;
+            })
+            ->sortBy('login_em')
+            ->values();
+    }
+
+    /** Patrimônio formatado ou, se o nome da máquina não tiver um, o próprio nome */
+    public function getMaquinaAttribute(): string
+    {
+        return $this->numpat ? Patrimonio::formatar($this->numpat) : $this->host_name;
+    }
+
+    public function getTipoTextoAttribute(): string
+    {
+        return $this->tipo ?? 'Último login da máquina';
+    }
+}

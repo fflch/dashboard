@@ -13,6 +13,7 @@
         "directorytree/ldaprecord-laravel": "^4.0",
         "laravel/framework": "^12.0",
         "laravel/tinker": "^2.10.1",
+        "maatwebsite/excel": "^3.1",
         "uspdev/laravel-usp-theme": "*",
         "uspdev/replicado": "^1.29",
         "uspdev/senhaunica-socialite": "*"

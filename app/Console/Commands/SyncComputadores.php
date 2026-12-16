@@ -6,6 +6,7 @@ use App\Models\Computador;
 use App\Models\ContaLogin;
 use App\Models\DominioComputador;
 use App\Models\FleetResultado;
+use App\Models\Login;
 use App\Models\Pessoa;
 use App\Services\Fleet;
 use App\Services\Fontes\FonteComputadores;
@@ -171,6 +172,8 @@ class SyncComputadores extends Command
                     FleetResultado::insert($lote);
                 }
             });
+
+            Login::registrar($resposta['results'] ?? []);
 
             $hosts = count(array_unique(array_column($linhas, 'host_id')));
             $cortado = !empty($resposta['report_clipped']) ? ' (cortado pelo Fleet em 1000 linhas)' : '';

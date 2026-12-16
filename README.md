@@ -142,6 +142,26 @@ Cada linha de resultado vira uma linha em `fleet_resultados`:
 
 A cada sync as linhas de cada report são trocadas pelas atuais, e as de reports apagados no Fleet somem. Se o Fleet não responder, a cópia anterior fica como estava. O Fleet guarda no máximo 1000 linhas por report; quando passa disso o sync avisa (`cortado pelo Fleet`).
 
+### Histórico de logins (só admin)
+
+O menu **Admin > Logins dos funcionários** (`/admin/logins`) lista os funcionários ativos e, para cada um, os logins do mês por dia e computador, com exportação para Excel (do mês ou de todo o histórico). Só entra quem tem a permissão `admin` da senha única (`SENHAUNICA_ADMINS`).
+
+Os logins ficam na tabela `logins`, que só acumula: o que sai do Fleet continua guardado aqui. Ela é alimentada de hora em hora pelo `scheduler`, e também pelo `computadores:sync`:
+
+```bash
+docker exec -it dashboard php artisan logins:sync
+```
+
+Qualquer report do Fleet com estas colunas entra no histórico:
+
+| `origem` | Colunas do report | Conteúdo |
+|---|---|---|
+| `evento` | `username`, `login` | todos os logins do log de segurança do Windows |
+| `sessao` | `ultimo_usuario`, `ultimo_login` | última sessão aberta na máquina |
+| `registro` | `username`, `ultimo_login` | último usuário no registro do Windows (horário aproximado) |
+
+O mesmo login pode vir das três fontes. Todas ficam guardadas, mas a tela e o Excel mostram uma só quando a diferença é de até 5 minutos.
+
 ### Fontes CSV
 
 O CSV do WithSecure fica em `ANTIGO/data`, ou na pasta indicada em `DASHBOARD_CSV_PATH`. Para atualizar os dados, substitua o arquivo e rode o sync.

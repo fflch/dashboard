@@ -9,6 +9,17 @@ $menu = [
         'text' => '<i class="fas fa-desktop"></i> Computadores',
         'url' => config('app.url') . '/computadores',
     ],
+    [
+        'text' => '<i class="fas fa-user-shield"></i> Admin',
+        'can' => 'admin',
+        'submenu' => [
+            [
+                'text' => '<i class="fas fa-user-clock"></i> Logins dos funcionários',
+                'url' => config('app.url') . '/admin/logins',
+                'can' => 'admin',
+            ],
+        ],
+    ],
 ];
 
 $right_menu = [
