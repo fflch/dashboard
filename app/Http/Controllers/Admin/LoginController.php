@@ -8,6 +8,7 @@ use App\Models\Login;
 use App\Models\Pessoa;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -19,7 +20,8 @@ class LoginController extends Controller
     {
         $busca = trim((string) $request->input('busca'));
         $setor = trim((string) $request->input('setor'));
-        $comLogin = $request->boolean('com_login');
+        $loginHoje = $request->boolean('login_hoje');
+        $hoje = now('America/Sao_Paulo')->toDateString();
 
         $ultimos = Login::whereNotNull('codpes')->groupBy('codpes')
             ->selectRaw('codpes, max(login_em) as ultimo')->pluck('ultimo', 'codpes');
@@ -32,7 +34,7 @@ class LoginController extends Controller
             ->when($setor !== '', fn ($q) => $q->where('setor', $setor))
             ->orderBy('nome')
             ->get()
-            ->when($comLogin, fn ($c) => $c->filter(fn ($p) => isset($ultimos[$p->codpes])));
+            ->when($loginHoje, fn ($c) => $c->filter(fn ($p) => str_starts_with($ultimos[$p->codpes] ?? '', $hoje)));
 
         return view('admin.logins.index', [
             'pessoas' => $pessoas,
@@ -41,8 +43,8 @@ class LoginController extends Controller
             'setor' => $setor,
             'setores' => Pessoa::where('vinculo', 'funcionario')->whereNotNull('setor')
                 ->selectRaw('setor, count(*) as total')->groupBy('setor')->orderBy('setor')->pluck('total', 'setor'),
-            'comLogin' => $comLogin,
-            'hoje' => now('America/Sao_Paulo')->toDateString(),
+            'loginHoje' => $loginHoje,
+            'hoje' => $hoje,
             'desde' => Login::min('created_at'),
             'recebido' => Login::max('created_at'),
         ]);
@@ -59,9 +61,11 @@ class LoginController extends Controller
             'pessoa' => $pessoa,
             'mes' => $mes,
             'mesAtual' => $this->mesAtual(),
+            'hoje' => now('America/Sao_Paulo')->toDateString(),
             'dias' => $logins->groupBy(fn ($l) => $l->login_em->format('Y-m-d'))->sortKeysDesc()
                 ->map(fn ($doDia) => $doDia->groupBy('host_name')),
             'total' => $logins->count(),
+            'chegada' => $this->chegada($logins),
             'ultimo' => Login::where('codpes', $codpes)->orderByDesc('login_em')->first(),
         ]);
     }
@@ -75,6 +79,34 @@ class LoginController extends Controller
         $arquivo = implode('-', ['logins', $codpes, Str::slug($pessoa->nome), $mes?->format('Y-m') ?? 'completo']);
 
         return Excel::download(new LoginsExport($pessoa->nome, $this->logins($codpes, $mes)), "{$arquivo}.xlsx");
+    }
+
+    /**
+     * Primeiro login de cada dia, com média, mediana e faixa habitual do horário (segundos desde a meia-noite).
+     * Acesso remoto (RDP) não conta: não indica que a pessoa chegou. Null se não sobrar nenhum.
+     *
+     * @param  Collection  $logins  em ordem de horário
+     */
+    private function chegada(Collection $logins): ?array
+    {
+        $dias = $logins->reject(fn ($l) => $l->tipo === 'Remoto (RDP)')
+            ->groupBy(fn ($l) => $l->login_em->format('Y-m-d'))
+            ->map->first();
+        if ($dias->isEmpty()) {
+            return null;
+        }
+        $segundos = $dias->map(fn ($l) => $l->login_em->secondsSinceMidnight());
+
+        // Horário habitual: do 1º ao 3º quartil. Com poucos dias não quer dizer nada
+        $ordenados = $segundos->sort()->values();
+        $quartil = fn (float $q) => $ordenados[(int) round($q * ($ordenados->count() - 1))];
+
+        return [
+            'dias' => $dias,
+            'media' => $segundos->avg(),
+            'mediana' => $segundos->median(),
+            'faixa' => $ordenados->count() >= 5 ? [$quartil(0.25), $quartil(0.75)] : null,
+        ];
     }
 
     private function funcionario(int $codpes): Pessoa

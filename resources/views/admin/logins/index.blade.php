@@ -27,11 +27,11 @@
         @endforeach
     </select>
     <div class="custom-control custom-checkbox mr-3 mb-1">
-        <input type="checkbox" class="custom-control-input" id="f-com-login" name="com_login" value="1" @checked($comLogin)>
-        <label class="custom-control-label" for="f-com-login">Só quem tem login registrado</label>
+        <input type="checkbox" class="custom-control-input" id="f-login-hoje" name="login_hoje" value="1" @checked($loginHoje)>
+        <label class="custom-control-label" for="f-login-hoje">Só quem tem login registrado hoje</label>
     </div>
     <button class="btn btn-sm btn-primary mb-1"><i class="fas fa-search"></i> Filtrar</button>
-    @if ($busca !== '' || $setor !== '' || $comLogin)
+    @if ($busca !== '' || $setor !== '' || $loginHoje)
         <a href="{{ route('admin.logins.index') }}" class="btn btn-sm btn-link mb-1">Limpar</a>
     @endif
 </form>

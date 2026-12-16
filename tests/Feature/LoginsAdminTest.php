@@ -103,6 +103,25 @@ class LoginsAdminTest extends TestCase
         $this->get('/admin/logins')->assertSee('Ainda não fez login hoje');
     }
 
+    public function test_dia_de_hoje_fica_destacado(): void
+    {
+        Login::registrar([self::evento('2026-12-15 08:00:00')]);
+        $this->actingAs($this->usuario('admin'));
+
+        $this->get('/admin/logins/111')->assertDontSee('<span class="selo-hoje">', false);
+        Login::registrar([self::evento('2026-12-16 08:56:00')]);
+        $this->get('/admin/logins/111')->assertSeeInOrder(['16/12/2026', '<span class="selo-hoje">', '15/12/2026'], false);
+    }
+
+    public function test_filtro_de_login_hoje(): void
+    {
+        Pessoa::create(['codpes' => 333, 'nome' => 'Beltrano Souza', 'vinculo' => 'funcionario', 'setor' => 'Biblioteca']);
+        Login::registrar([self::evento('2026-12-16 08:56:00'), self::evento('2026-12-15 08:00:00', 'SMBDOMAIN\\333')]);
+
+        $this->actingAs($this->usuario('admin'))->get('/admin/logins?login_hoje=1')
+            ->assertSee('Fulana de Tal')->assertDontSee('Beltrano Souza');
+    }
+
     public function test_filtro_por_setor(): void
     {
         Pessoa::create(['codpes' => 333, 'nome' => 'Beltrano Souza', 'vinculo' => 'funcionario', 'setor' => 'Biblioteca']);
@@ -110,7 +129,27 @@ class LoginsAdminTest extends TestCase
 
         $this->get('/admin/logins')->assertSee('Fulana de Tal')->assertSee('Beltrano Souza')->assertSee('Biblioteca (1)');
         $this->get('/admin/logins?setor=Biblioteca')->assertSee('Beltrano Souza')->assertDontSee('Fulana de Tal');
-        $this->get('/admin/logins?setor=Biblioteca&com_login=1')->assertSee('Ninguém encontrado');
+        $this->get('/admin/logins?setor=Biblioteca&login_hoje=1')->assertSee('Ninguém encontrado');
+    }
+
+    public function test_grafico_usa_o_primeiro_login_do_dia_sem_acesso_remoto(): void
+    {
+        $remoto = self::evento('2026-12-14 06:00:00');
+        $remoto['columns']['tipo'] = 'Remoto (RDP)';
+        Login::registrar([
+            $remoto, self::evento('2026-12-14 08:00:00'), self::evento('2026-12-14 17:00:00'),
+            self::evento('2026-12-15 08:30:00'), self::evento('2026-12-16 12:00:00'),
+        ]);
+        $this->actingAs($this->usuario('admin'));
+
+        $resposta = $this->get('/admin/logins/111')->assertOk()->assertSee('média 09:30')->assertDontSee('horário habitual')->assertSee('Gráfico do primeiro login')->assertDontSee('<details open', false);
+        $chegada = $resposta->viewData('chegada');
+        $this->assertSame(['08:00', '08:30', '12:00'], $chegada['dias']->map(fn ($l) => $l->login_em->format('H:i'))->values()->all());
+        $this->assertEquals(8.5 * 3600, $chegada['mediana']);
+
+        Login::registrar([self::evento('2026-12-10 07:00:00'), self::evento('2026-12-11 08:10:00')]);
+        $this->get('/admin/logins/111')->assertSee('das 08:00 às 08:30');
+        $this->get('/admin/logins/111?mes=2026-10')->assertOk()->assertDontSee('Gráfico do primeiro login');
     }
 
     public function test_maquina_sem_patrimonio_aparece_pelo_nome(): void

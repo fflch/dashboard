@@ -144,7 +144,7 @@ A cada sync as linhas de cada report são trocadas pelas atuais, e as de reports
 
 ### Histórico de logins (só admin)
 
-O menu **Admin > Logins dos funcionários** (`/admin/logins`) lista os funcionários ativos e, para cada um, os logins do mês por dia e computador, com exportação para Excel (do mês ou de todo o histórico). Só entra quem tem a permissão `admin` da senha única (`SENHAUNICA_ADMINS`).
+O menu **Admin > Logins dos funcionários** (`/admin/logins`) lista os funcionários ativos e, para cada um, os logins do mês por dia e computador, com exportação para Excel (do mês ou de todo o histórico). Um gráfico mostra o primeiro login de cada dia do mês, com a média e a mediana do horário (acesso remoto por RDP não conta). Só entra quem tem a permissão `admin` da senha única (`SENHAUNICA_ADMINS`).
 
 Os logins ficam na tabela `logins`, que só acumula: o que sai do Fleet continua guardado aqui. Ela é alimentada de hora em hora pelo `scheduler`, e também pelo `computadores:sync`:
 
