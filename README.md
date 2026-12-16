@@ -193,3 +193,40 @@ Depois de atualizar o container em produção:
 php artisan migrate --force
 php artisan computadores:sync
 ```
+
+### Atrás de um proxy (Traefik)
+
+No `.env` de produção, use a URL pública (o menu é montado com ela):
+
+```ini
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://dashboard.exemplo.br
+SESSION_SECURE_COOKIE=true
+```
+
+O app aceita os cabeçalhos `X-Forwarded-*` de proxies em redes privadas, o que inclui as do docker. Se o Traefik chegar por outro IP, informe-o em `TRUSTED_PROXIES` (IPs ou redes separados por vírgula, ou `*`). Não deixe a porta do container acessível por fora do proxy.
+
+Exemplo de serviço, com o Traefik na rede externa `traefik`, o entrypoint `websecure` e o certresolver `letsencrypt` (ajuste aos nomes do seu Traefik):
+
+```yaml
+services:
+  dashboard:
+    image: ghcr.io/fflch/dashboard:<tag>
+    networks:
+      - traefik
+      - default   # rede do banco
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik
+      - traefik.http.routers.dashboard.rule=Host(`dashboard.exemplo.br`)
+      - traefik.http.routers.dashboard.entrypoints=websecure
+      - traefik.http.routers.dashboard.tls.certresolver=letsencrypt
+      - traefik.http.services.dashboard.loadbalancer.server.port=80
+
+networks:
+  traefik:
+    external: true
+```
+
+Se usar cache de configuração, rode `php artisan config:cache` depois de mudar o `.env`.
