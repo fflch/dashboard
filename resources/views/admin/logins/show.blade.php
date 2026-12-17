@@ -205,7 +205,7 @@ $(function () {
 
 @if ($total)
 <p class="text-muted small mt-2">
-    Em azul, o primeiro login do dia. Só com contorno, horário aproximado: o último login informado pela máquina, fora do log do Windows.
+    Em azul, o primeiro login do dia. Só contam logins reais (local ou remoto por RDP), do log do Windows; logins por cache e sessões que ficaram abertas não entram.
     Passe o mouse sobre um horário para ver os segundos e o tipo de login.
 </p>
 @endif

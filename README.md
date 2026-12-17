@@ -160,7 +160,7 @@ Qualquer report do Fleet com estas colunas entra no histórico:
 | `sessao` | `ultimo_usuario`, `ultimo_login` | última sessão aberta na máquina |
 | `registro` | `username`, `ultimo_login` | último usuário no registro do Windows (horário aproximado) |
 
-O mesmo login pode vir das três fontes. Todas ficam guardadas, mas a tela e o Excel mostram uma só quando a diferença é de até 5 minutos.
+Todas as fontes ficam guardadas, mas a tela, a lista e o Excel só mostram **logins reais**: eventos com `origem = evento` e tipo `Local` ou `Remoto (RDP)`. Ficam de fora os de tipo `Local (cache)`, que o Windows também registra sozinho com a sessão já aberta (ex.: a pessoa foi embora e deixou o computador ligado), e os de `sessao` e `registro`, que só repetem o último login da máquina enquanto a sessão continua aberta.
 
 ### Fontes CSV
 

@@ -79,6 +79,21 @@ class LoginsAdminTest extends TestCase
         );
     }
 
+    public function test_so_logins_reais_aparecem(): void
+    {
+        $cache = self::evento('2026-12-16 03:00:00');
+        $cache['columns']['tipo'] = 'Local (cache)';
+        $sessao = ['host_id' => 1, 'host_name' => '008-049408', 'columns' => ['ultimo_usuario' => 'SMBDOMAIN\\111', 'ultimo_login' => '2026-12-16 04:00:00']];
+        Login::registrar([self::evento('2026-12-15 09:00:00'), $cache, $sessao]);
+        $this->assertSame(3, Login::count()); // tudo fica guardado
+        $this->actingAs($this->usuario('admin'));
+
+        $this->get('/admin/logins')->assertSee('Ainda não fez login hoje');
+        $resposta = $this->get('/admin/logins/111')->assertOk()->assertSee('09:00')->assertDontSee('03:00')->assertDontSee('04:00');
+        $this->assertSame(1, $resposta->viewData('total'));
+        $this->assertSame('2026-12-15 09:00', $resposta->viewData('ultimo')->login_em->format('Y-m-d H:i'));
+    }
+
     public function test_telas_mostram_o_mes_escolhido(): void
     {
         Login::registrar([self::evento('2026-12-15 09:00:00'), self::evento('2026-12-15 10:20:00'), self::evento('2026-11-30 23:59:59')]);

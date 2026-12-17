@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Support\LoginsFleet;
 use App\Support\Patrimonio;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -27,6 +28,13 @@ class Login extends Model
         'sessao' => ['ultimo_usuario', 'ultimo_login'],
         'registro' => ['username', 'ultimo_login'],
     ];
+
+    /**
+     * Tipos de evento que são alguém entrando de fato na máquina. "Local (cache)" fica de fora: o
+     * Windows também o registra sozinho, com a sessão já aberta (ex.: a pessoa foi embora e deixou o
+     * computador ligado), então não indica presença.
+     */
+    public const TIPOS_REAIS = ['Local', 'Remoto (RDP)'];
 
     /** Fontes diferentes marcam o mesmo login com alguns segundos ou minutos de diferença */
     private const TOLERANCIA_SEGUNDOS = 300;
@@ -102,6 +110,16 @@ class Login extends Model
             })
             ->sortBy('login_em')
             ->values();
+    }
+
+    /**
+     * Só logins reais: eventos do log do Windows de quem entrou na máquina (local ou RDP). Ficam de fora
+     * os de cache e o "último login" informado pela máquina (sessão e registro), que se repete a cada
+     * coleta enquanto a sessão continua aberta. Tudo continua guardado na tabela.
+     */
+    public function scopeReais(Builder $query): Builder
+    {
+        return $query->where('origem', 'evento')->whereIn('tipo', self::TIPOS_REAIS);
     }
 
     /** Patrimônio formatado ou, se o nome da máquina não tiver um, o próprio nome */

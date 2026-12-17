@@ -23,7 +23,7 @@ class LoginController extends Controller
         $loginHoje = $request->boolean('login_hoje');
         $hoje = now('America/Sao_Paulo')->toDateString();
 
-        $ultimos = Login::whereNotNull('codpes')->groupBy('codpes')
+        $ultimos = Login::reais()->whereNotNull('codpes')->groupBy('codpes')
             ->selectRaw('codpes, max(login_em) as ultimo')->pluck('ultimo', 'codpes');
 
         $pessoas = Pessoa::where('vinculo', 'funcionario')
@@ -66,7 +66,7 @@ class LoginController extends Controller
                 ->map(fn ($doDia) => $doDia->groupBy('host_name')),
             'total' => $logins->count(),
             'chegada' => $this->chegada($logins),
-            'ultimo' => Login::where('codpes', $codpes)->orderByDesc('login_em')->first(),
+            'ultimo' => Login::reais()->where('codpes', $codpes)->orderByDesc('login_em')->first(),
         ]);
     }
 
@@ -116,7 +116,7 @@ class LoginController extends Controller
 
     private function logins(int $codpes, ?Carbon $mes)
     {
-        return Login::semRepeticoes(Login::where('codpes', $codpes)
+        return Login::semRepeticoes(Login::reais()->where('codpes', $codpes)
             ->when($mes, fn ($q) => $q->where('login_em', '>=', $mes)->where('login_em', '<', $mes->copy()->addMonth()))
             ->get());
     }
