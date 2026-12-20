@@ -144,6 +144,8 @@ class MaquinasParaCorrigir
                     'dominio' => $d,
                     'numpat' => $d->numpat,
                     'outra' => $repetidas[$d->id],
+                    // a conta que fica também não está no Fleet: a máquina vai para "Com login no domínio, mas fora do Fleet"
+                    'outra_sem_fleet' => !isset($noFleet[$repetidas[$d->id]->id]),
                     'computador' => $responsaveis[$d->numpat] ?? null,
                     'redes' => [],
                     'usuarios' => [],

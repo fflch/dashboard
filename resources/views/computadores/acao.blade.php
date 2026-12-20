@@ -187,6 +187,10 @@
                     @elseif ($m->grupo === 'repetida')
                         Tirar do domínio: conta repetida
                         <span class="sub">a máquina continua com a conta {{ $m->outra->conta }}</span>
+                        @if ($m->outra_sem_fleet ?? false)
+                            <span class="sub">e ela não está no Fleet:
+                                <a href="{{ url()->full() }}#sem-fleet">investigar em Com login no domínio, mas fora do Fleet</a></span>
+                        @endif
                     @elseif ($m->dominio?->patrimonio_situacao === 'Baixado')
                         Tirar do domínio: o patrimônio foi baixado
                     @else
