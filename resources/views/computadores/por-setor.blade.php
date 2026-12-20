@@ -18,7 +18,7 @@
 
 @forelse ($setores as $setor => $computadores)
     @php($nPessoas = $computadores->pluck('codpes')->filter()->unique()->count())
-    <div class="pessoa" id="setor-{{ $setor === '' ? 'sem-setor' : $setor }}">
+    <div class="pessoa" id="setor-{{ $setor === '' ? 'sem-setor' : $setor }}" data-ancora="{{ $setor === '' ? 'Sem setor' : $setor }}" data-ancora-contagem="{{ $computadores->count() }}">
         <div class="pessoa-cabecalho">
             <span class="nome">
                 <i class="fas fa-sitemap text-muted"></i> {{ $setor === '' ? 'Sem setor' : $setor }}

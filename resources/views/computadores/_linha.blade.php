@@ -1,5 +1,20 @@
-{{-- Uma linha da tabela de computadores. $mostrarResponsavel: inclui a coluna da pessoa --}}
-<tr class="{{ $computador->sem_controle ? 'sem-controle' : '' }}">
+{{-- Uma linha da tabela de computadores. $mostrarResponsavel: inclui a coluna da pessoa.
+     $mostrarQualidade: inclui o indicador de qualidade e, ao clicar na linha, o resumo dele (linha $idDetalhe) --}}
+@php($comQualidade = ($mostrarQualidade ?? false) && isset($computador->qualidade))
+<tr class="{{ $computador->sem_controle ? 'sem-controle' : '' }} {{ $comQualidade ? 'com-detalhe' : '' }}"
+    @if ($comQualidade) data-detalhe="{{ $idDetalhe }}" title="Clique para ver o resumo do indicador" @endif>
+    @if ($comQualidade)
+        @php($q = $computador->qualidade)
+        <td class="text-nowrap">
+            <span class="nota nota-{{ $q['nivel'] }}">{{ $q['nota'] ?? '—' }}</span>
+            <span class="idade idade-{{ $q['nivel'] }} small">{{ $q['rotulo'] }}</span>
+            @if ($q['nota'] !== null && !$q['completo'])
+                <span class="sub" title="Máquina fora do Fleet: avaliada só pela idade e pelo sistema">sem hardware</span>
+            @endif
+        </td>
+    @elseif ($mostrarQualidade ?? false)
+        <td></td>
+    @endif
     <td>
         <a class="patrimonio" href="https://uspdigital.usp.br/mercurioweb/PatrimonioMostrar?numpat={{ urlencode($computador->patrimonio) }}"
            target="_blank" rel="noopener" title="Ver no Mercúrio">{{ $computador->patrimonio }}</a>
@@ -28,7 +43,9 @@
     </td>
     <td>
         @php($uso = $computador->uso ?? null)
-        @if (!$uso || $uso['desconhecido'])
+        @if ((!$uso || $uso['desconhecido']) && $computador->ultimo_login)
+            <span class="sem-registro" title="Logou no domínio, mas não há login no Fleet">sem login no Fleet</span>
+        @elseif (!$uso || $uso['desconhecido'])
             <span class="sem-registro">sem registro</span>
         @else
             @if ($uso['outros'])
@@ -46,6 +63,30 @@
             @endif
         @endif
     </td>
+    @if ($quemMais ?? null)
+        @php($u = $computador->quem_mais[$quemMais] ?? null)
+        <td>
+            @if ($u)
+                <div class="quem">
+                    <span class="acesso acesso-{{ $u['tipo'] }}" title="{{ $u['vinculo'] ?? \App\Models\ContaLogin::TIPO_SINGULAR[$u['tipo']] }}">
+                        {{ $u['tipo'] === 'outro' ? ($u['vinculo'] ?? 'Outro vínculo') : \App\Models\ContaLogin::TIPO_SINGULAR[$u['tipo']] }}
+                    </span>
+                    @if (is_int($u['quem']))
+                        {{ $u['nome'] }}
+                        @if ($u['setor'])<small class="text-muted">· {{ $u['setor'] }}</small>@endif
+                    @else
+                        <span class="patrimonio">{{ $u['nome'] }}</span>
+                    @endif
+                    <span class="text-muted">· {{ $u['pct'] }}%</span>
+                </div>
+                @if ($u['mais'])
+                    <span class="sub">e mais {{ $u['mais'] }}</span>
+                @endif
+            @else
+                <span class="text-muted">—</span>
+            @endif
+        </td>
+    @endif
     <td>
         @if ($computador->ultimo_login)
             <span class="{{ $computador->ultimo_login->lt(now()->subMonths(6)) ? 'text-warning' : '' }}"
@@ -76,3 +117,10 @@
         @endif
     </td>
 </tr>
+@if ($comQualidade)
+<tr id="{{ $idDetalhe }}" class="detalhe-qualidade d-none">
+    <td colspan="{{ ($mostrarResponsavel ? 9 : 8) + (($quemMais ?? null) ? 1 : 0) }}">
+        @include('computadores._qualidade', ['q' => $computador->qualidade])
+    </td>
+</tr>
+@endif

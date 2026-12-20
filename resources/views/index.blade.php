@@ -9,6 +9,11 @@
         .dashboard-card .icone { font-size: 2rem; color: #0d6efd; }
         .dashboard-card .numero { font-size: 1.4rem; font-weight: 600; line-height: 1.1; }
         .dashboard-card .rotulo { font-size: .72rem; color: #6c757d; text-transform: uppercase; }
+        .resumo-home th, .resumo-home td { border-top: 1px solid #eef1f4; vertical-align: middle; }
+        .resumo-home thead th { border-top: 0; font-size: .72rem; color: #6c757d; text-transform: uppercase; font-weight: 500; }
+        .resumo-home tbody th { font-weight: 500; color: #343a40; }
+        .resumo-home .numero { font-size: 1.15rem; white-space: nowrap; }
+        .resumo-home th, .resumo-home td { padding-left: .4rem; padding-right: .4rem; }
     </style>
 @endsection
 
@@ -26,14 +31,35 @@
                         <i class="{{ $d['icone'] }} icone mr-3"></i>
                         <h2 class="h5 mb-0 text-dark">{{ $d['titulo'] }}</h2>
                     </div>
-                    <p class="text-muted small mb-3">{{ $d['descricao'] }}</p>
+                    @if (!empty($d['descricao']))<p class="text-muted small mb-3">{{ $d['descricao'] }}</p>@endif
                     @if (!empty($d['resumo']['total']))
-                    <div class="row text-center">
-                        <div class="col"><div class="numero text-dark">{{ number_format($d['resumo']['total'], 0, ',', '.') }}</div><div class="rotulo">ativos</div></div>
-                        <div class="col"><div class="numero text-success"><i class="fas fa-flag"></i> {{ $d['resumo']['em_uso'] }}</div><div class="rotulo">em uso</div></div>
-                        <div class="col"><div class="numero text-danger">{{ $d['resumo']['sem_antivirus'] }}</div><div class="rotulo">sem antivírus</div></div>
-                        <div class="col"><div class="numero text-warning">{{ $d['resumo']['computadores_10_anos'] }}</div><div class="rotulo">comp. 10+ anos</div></div>
-                        <div class="col"><div class="numero text-warning">{{ $d['resumo']['notebooks_10_anos'] }}</div><div class="rotulo">note. 10+ anos</div></div>
+                    @php($r = $d['resumo'])
+                    @php($pct = fn ($n, $de) => $de ? round(100 * $n / $de) . '%' : '—')
+                    <table class="table table-sm resumo-home mb-2">
+                        <thead>
+                            <tr><th></th><th class="text-right">Total</th><th class="text-right">No domínio</th><th class="text-right">10+ anos</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <th><i class="fas fa-desktop text-muted"></i> Computadores</th>
+                                <td class="text-right numero">{{ number_format($r['computadores'], 0, ',', '.') }}</td>
+                                <td class="text-right numero">{{ number_format($r['computadores_dominio'], 0, ',', '.') }} <small class="text-muted">{{ $pct($r['computadores_dominio'], $r['computadores']) }}</small></td>
+                                <td class="text-right numero text-warning">{{ number_format($r['computadores_10_anos'], 0, ',', '.') }}</td>
+                            </tr>
+                            <tr>
+                                <th><i class="fas fa-laptop text-muted"></i> Notebooks</th>
+                                <td class="text-right numero">{{ number_format($r['notebooks'], 0, ',', '.') }}</td>
+                                <td class="text-right numero">{{ number_format($r['notebooks_dominio'], 0, ',', '.') }} <small class="text-muted">{{ $pct($r['notebooks_dominio'], $r['notebooks']) }}</small></td>
+                                <td class="text-right numero text-warning">{{ number_format($r['notebooks_10_anos'], 0, ',', '.') }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div class="rotulo mb-1"><i class="fas fa-shield-alt text-success"></i> com antivírus</div>
+                    <div class="d-flex flex-wrap" style="gap: .25rem 1.5rem">
+                        <span><i class="fas fa-desktop text-muted"></i> <span class="numero text-success">{{ number_format($r['computadores_antivirus'], 0, ',', '.') }}</span>
+                            <small class="text-muted">{{ $pct($r['computadores_antivirus'], $r['computadores']) }} dos computadores</small></span>
+                        <span><i class="fas fa-laptop text-muted"></i> <span class="numero text-success">{{ number_format($r['notebooks_antivirus'], 0, ',', '.') }}</span>
+                            <small class="text-muted">{{ $pct($r['notebooks_antivirus'], $r['notebooks']) }} dos notebooks</small></span>
                     </div>
                     @endif
                 </div>

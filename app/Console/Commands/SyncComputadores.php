@@ -5,8 +5,10 @@ namespace App\Console\Commands;
 use App\Models\Computador;
 use App\Models\ContaLogin;
 use App\Models\DominioComputador;
+use App\Models\FleetHost;
 use App\Models\FleetResultado;
 use App\Models\Login;
+use App\Models\PatrimonioMapeamento;
 use App\Models\Pessoa;
 use App\Services\Fleet;
 use App\Services\Fontes\FonteComputadores;
@@ -14,6 +16,7 @@ use App\Services\Fontes\SambaLdap;
 use App\Support\Patrimonio;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Throwable;
 use Uspdev\Replicado\DB as Replicado;
 
@@ -25,8 +28,19 @@ class SyncComputadores extends Command
 
     public function handle(Fleet $fleet): int
     {
+        // Nomes só com 6 dígitos (008 ou 200?): resolve antes, para o resto do sync já usar o mapeamento
+        $this->resolverPatrimonios();
+
         // Independe do replicado: roda antes para não ser pulado se ele falhar
         $this->sincronizarFleet($fleet);
+        $this->sincronizarFleetHosts($fleet);
+        try {
+            if ($n = Login::corrigirPatrimonios()) {
+                $this->info("Histórico de logins: patrimônio corrigido em {$n} logins.");
+            }
+        } catch (Throwable $e) {
+            $this->warn("Histórico de logins: correção do patrimônio ignorada: {$e->getMessage()}");
+        }
         $this->sincronizarContasLogin();
         $this->sincronizarDominio();
 
@@ -185,6 +199,140 @@ class SyncComputadores extends Command
     }
 
     /**
+     * Nomes que a regra não resolve, mas têm candidatos (Patrimonio::candidatos): só 6 dígitos (049951 pode ser
+     * 008.049951 ou 200.049951) ou um dígito a mais (2000-031567). Cada nome é verificado uma vez no
+     * patrimônio (replicado, os mesmos dados do Mercúrio) e o resultado vai para patrimonio_mapeamentos:
+     * se só um candidato existe, ou só um é computador ativo, ele vira o patrimônio do nome.
+     * Os que não se resolvem ficam registrados sem patrimônio (o admin completa) e só são testados de novo
+     * depois de 30 dias. O que o admin gravou nunca é mudado aqui.
+     */
+    private function resolverPatrimonios(): void
+    {
+        try {
+            if (!Schema::hasTable('patrimonio_mapeamentos')) {
+                return;
+            }
+            $nomes = collect()
+                ->merge(DominioComputador::pluck('hostname'))
+                ->merge(DominioComputador::pluck('conta'))
+                ->merge(FleetResultado::distinct()->pluck('host_name'))
+                ->merge(Schema::hasTable('fleet_hosts') ? FleetHost::pluck('display_name') : [])
+                ->merge(Login::distinct()->pluck('host_name'))
+                ->filter()
+                ->map(fn ($n) => Patrimonio::chave($n))
+                ->unique()
+                ->mapWithKeys(fn ($n) => [$n => Patrimonio::candidatos($n)])
+                ->filter();
+            $candidatosDe = $nomes->all();
+            $nomes = $nomes->keys();
+
+            $gravados = PatrimonioMapeamento::whereIn('nome', $nomes)->get()->keyBy('nome');
+            $pendentes = $nomes->reject(fn ($n) => isset($gravados[$n]) && (
+                $gravados[$n]->origem === 'manual'
+                || $gravados[$n]->numpat
+                || $gravados[$n]->verificado_em?->gt(now()->subDays(30))
+            ))->values();
+            if ($pendentes->isEmpty()) {
+                return;
+            }
+
+            $candidatos = $pendentes->flatMap(fn ($n) => $candidatosDe[$n])->unique()->values()->all();
+            $existem = [];
+            foreach (array_chunk($candidatos, 500) as $lote) {
+                $lista = implode(',', $lote);
+                foreach (Replicado::fetchAll("SELECT numpat, stabem, coditmmat FROM BEMPATRIMONIADO WHERE numpat IN ({$lista})") as $l) {
+                    $existem[(int) $l['numpat']] = $l;
+                }
+            }
+            // o replicado devolve vazio quando falha: não registra "não existe" sem ter certeza de que respondeu
+            if (!$existem && !Replicado::fetchAll('SELECT TOP 1 numpat FROM BEMPATRIMONIADO')) {
+                $this->warn('Mapeamento de patrimônios: o replicado não respondeu. Fica para o próximo sync.');
+                return;
+            }
+
+            $itens = array_merge(Computador::ITENS_COMPUTADOR, Computador::ITENS_NOTEBOOK);
+            $resolvidos = 0;
+            foreach ($pendentes as $nome) {
+                $achados = array_values(array_filter($candidatosDe[$nome], fn ($n) => isset($existem[$n])));
+                $ativos = array_values(array_filter($achados, fn ($n) => $existem[$n]['stabem'] === 'Ativo' && in_array((int) $existem[$n]['coditmmat'], $itens)));
+                $f = fn ($n) => Patrimonio::formatar($n);
+                $lista = fn (array $ns) => implode(', ', array_map($f, $ns));
+                $motivo = count($candidatosDe[$nome]) === 2 ? 'Só 6 dígitos no nome' : 'Um dígito a mais no nome';
+                [$numpat, $observacao] = match (true) {
+                    count($achados) === 1 => [$achados[0], "{$motivo}; verificado no patrimônio: só o {$f($achados[0])} existe."],
+                    count($ativos) === 1 => [$ativos[0], "{$motivo}; existem {$lista($achados)}, mas só o {$f($ativos[0])} é computador ativo."],
+                    count($achados) === 0 => [null, "{$motivo}; nenhum dos possíveis ({$lista($candidatosDe[$nome])}) existe no patrimônio."],
+                    default => [null, "{$motivo}; ambíguo: existem {$lista($achados)}."],
+                };
+                PatrimonioMapeamento::updateOrCreate(['nome' => $nome], [
+                    'numpat' => $numpat,
+                    'origem' => 'automatico',
+                    'observacao' => $observacao,
+                    'verificado_em' => now(),
+                ]);
+                $resolvidos += $numpat ? 1 : 0;
+            }
+            Patrimonio::recarregar();
+            $this->info("Mapeamento de patrimônios: {$pendentes->count()} nomes verificados, {$resolvidos} resolvidos.");
+        } catch (Throwable $e) {
+            $this->warn("Mapeamento de patrimônios ignorado: {$e->getMessage()}");
+        }
+    }
+
+    /**
+     * Copia os hosts cadastrados no Fleet para fleet_hosts, trocando a cópia inteira.
+     * Se o Fleet não responder (ou a tabela ainda não existir), mantém a cópia anterior.
+     */
+    private function sincronizarFleetHosts(Fleet $fleet): void
+    {
+        try {
+            $hosts = $fleet->hosts();
+            if (!$hosts) {
+                $this->warn('Fleet: nenhum host retornado. Cópia anterior mantida.');
+                return;
+            }
+
+            $agora = now();
+            $texto = fn ($v, int $max = 255) => ($v = trim((string) $v)) === '' ? null : mb_substr($v, 0, $max);
+            $linhas = array_map(function ($h) use ($agora, $texto) {
+                // o inventário de software e as estatísticas de packs são grandes e não interessam aqui
+                $dados = array_diff_key($h, array_flip(['software', 'pack_stats', 'policies', 'labels', 'users']));
+                $nome = $texto($h['display_name'] ?? null) ?? strtok((string) $h['hostname'], '.');
+
+                return [
+                    'host_id' => (int) $h['id'],
+                    'hostname' => mb_substr((string) $h['hostname'], 0, 255),
+                    'display_name' => $texto($h['display_name'] ?? null),
+                    'computer_name' => $texto($h['computer_name'] ?? null),
+                    'numpat' => Patrimonio::normalizar($nome),
+                    'ip' => $texto($h['primary_ip'] ?? null, 50),
+                    'mac' => $texto($h['primary_mac'] ?? null, 50),
+                    'status' => $texto($h['status'] ?? null, 20),
+                    'visto_em' => !empty($h['seen_time']) && !str_starts_with($h['seen_time'], '0001')
+                        ? \Illuminate\Support\Carbon::parse($h['seen_time'])->setTimezone(config('app.timezone')) : null,
+                    'sistema' => $texto($h['os_version'] ?? null),
+                    'fabricante' => $texto($h['hardware_vendor'] ?? null),
+                    'modelo' => $texto($h['hardware_model'] ?? null),
+                    'serial' => $texto($h['hardware_serial'] ?? null),
+                    'dados' => json_encode($dados, JSON_UNESCAPED_UNICODE),
+                    'created_at' => $agora,
+                    'updated_at' => $agora,
+                ];
+            }, $hosts);
+
+            DB::transaction(function () use ($linhas) {
+                FleetHost::query()->delete();
+                foreach (array_chunk($linhas, 300) as $lote) {
+                    FleetHost::insert($lote);
+                }
+            });
+            $this->info('Fleet: ' . count($linhas) . ' hosts.');
+        } catch (Throwable $e) {
+            $this->warn("Fleet: hosts ignorados: {$e->getMessage()}");
+        }
+    }
+
+    /**
      * Copia todas as máquinas do domínio samba para dominio_computadores, trocando a cópia inteira:
      * o que foi apagado no domínio some daqui. Se o LDAP não responder, mantém a cópia anterior.
      */
@@ -200,6 +348,9 @@ class SyncComputadores extends Command
 
         $agora = now();
         $linhas = array_map(fn ($m) => $m + ['created_at' => $agora, 'updated_at' => $agora], $maquinas);
+        if (Schema::hasColumn('dominio_computadores', 'patrimonio_situacao')) {
+            $linhas = $this->patrimonioForaDosAtivos($linhas);
+        }
         DB::transaction(function () use ($linhas) {
             DominioComputador::query()->delete();
             foreach (array_chunk($linhas, 300) as $lote) {
@@ -210,6 +361,52 @@ class SyncComputadores extends Command
     }
 
     /**
+     * Para as máquinas do domínio com um patrimônio que não está entre os computadores ativos, o que o
+     * patrimônio (replicado) diz desse número: situação, se é computador, marca/modelo e responsável.
+     * Se o replicado não responder, essas colunas ficam vazias.
+     */
+    private function patrimonioForaDosAtivos(array $linhas): array
+    {
+        $vazio = ['patrimonio_situacao' => null, 'patrimonio_computador' => null, 'patrimonio_descricao' => null,
+            'patrimonio_codpes' => null, 'patrimonio_responsavel' => null];
+        $ativos = array_flip(Computador::pluck('numpat')->all());
+        $numpats = array_values(array_unique(array_filter(array_column($linhas, 'numpat'), fn ($n) => $n && !isset($ativos[$n]))));
+
+        $achados = [];
+        try {
+            foreach (array_chunk($numpats, 500) as $lote) {
+                $lista = implode(',', array_map('intval', $lote));
+                $query = "SELECT b.numpat, b.stabem, b.coditmmat, b.codpes, p.nompesttd, b.epfmarpat, b.modpat
+                            FROM BEMPATRIMONIADO b LEFT JOIN PESSOA p ON p.codpes = b.codpes
+                           WHERE b.numpat IN ({$lista})";
+                foreach (Replicado::fetchAll($query) as $l) {
+                    $achados[(int) $l['numpat']] = $l;
+                }
+            }
+        } catch (Throwable $e) {
+            $this->warn("Domínio: patrimônio das máquinas fora dos ativos ignorado: {$e->getMessage()}");
+        }
+
+        $itens = array_merge(Computador::ITENS_COMPUTADOR, Computador::ITENS_NOTEBOOK);
+        foreach ($linhas as &$linha) {
+            $l = $linha['numpat'] ? ($achados[$linha['numpat']] ?? null) : null;
+            $linha += $l ? [
+                'patrimonio_situacao' => self::texto($l['stabem']),
+                'patrimonio_computador' => in_array((int) $l['coditmmat'], $itens),
+                'patrimonio_descricao' => self::texto(trim(self::texto($l['epfmarpat']) . ' ' . self::texto($l['modpat']))),
+                'patrimonio_codpes' => $l['codpes'] ? (int) $l['codpes'] : null,
+                'patrimonio_responsavel' => self::texto($l['nompesttd']),
+            ] : $vazio;
+        }
+        unset($linha);
+        if ($numpats) {
+            $this->info('Domínio: ' . count($achados) . ' de ' . count($numpats) . ' patrimônios fora dos computadores ativos encontrados no replicado.');
+        }
+
+        return $linhas;
+    }
+
+    /**
      * Vínculo (replicado) de cada número USP que aparece nos logins das máquinas: docente, funcionário,
      * estagiário ou outro (aluno, pós-doc...). Se o replicado não responder, mantém a cópia anterior.
      */
@@ -217,7 +414,9 @@ class SyncComputadores extends Command
     {
         $codpes = FleetResultado::where('report', config('dashboard.fleet_report_logins'))->get()
             ->map(fn ($r) => \App\Support\LoginsFleet::codpes((string) ($r->colunas['username'] ?? '')))
-            ->filter()->unique()->values()->all();
+            // e quem está no histórico (ex.: máquinas que saíram do report, mostradas em Necessário ação)
+            ->merge(Login::whereNotNull('codpes')->distinct()->pluck('codpes'))
+            ->map(fn ($c) => (int) $c)->filter()->unique()->values()->all();
         if (!$codpes) {
             return;
         }

@@ -34,7 +34,7 @@
 
 <div class="row">
     <div class="col-xl-4 mb-4">
-        <h2 class="h5"><i class="fas fa-sitemap text-muted"></i> Por setor</h2>
+        <h2 class="h5" id="resumo-setores" data-ancora="Por setor"><i class="fas fa-sitemap text-muted"></i> Por setor</h2>
         <div class="table-responsive">
             <table class="table table-sm table-hover tabela-computadores tabela-resumo">
                 <thead>
@@ -75,7 +75,7 @@
     </div>
 
     <div class="col-xl-8 mb-4">
-        <h2 class="h5"><i class="fas fa-users text-muted"></i> Por pessoa</h2>
+        <h2 class="h5" id="resumo-pessoas" data-ancora="Por pessoa"><i class="fas fa-users text-muted"></i> Por pessoa</h2>
         <div class="table-responsive">
             <table class="table table-sm table-hover tabela-computadores tabela-resumo">
                 <thead>

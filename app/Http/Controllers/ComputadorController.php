@@ -8,6 +8,8 @@ use App\Models\DominioComputador;
 use App\Models\FleetResultado;
 use App\Models\Pessoa;
 use App\Support\LoginsFleet;
+use App\Support\MaquinasParaCorrigir;
+use App\Support\QualidadeMaquina;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
@@ -70,7 +72,11 @@ class ComputadorController extends Controller
         ]);
     }
 
-    /** Lista simples, para filtrar por problema: sem antivírus, sem login, idade */
+    /**
+     * Lista em cinco tabelas, pelos logins: usados pelo responsável, usados por outras pessoas, usados com contas
+     * genéricas (logins do Fleet), só com login no domínio (samba) e sem login em nenhum dos dois. Todas com as
+     * piores máquinas primeiro, pelo indicador de qualidade.
+     */
     public function lista(Request $request)
     {
         $filtros = $this->filtros($request);
@@ -81,8 +87,32 @@ class ComputadorController extends Controller
             ->get();
         $this->anexarUso($computadores, $filtros);
 
+        // Indicador de qualidade (hardware do Fleet + idade); se o Fleet falhar, avalia só pela idade
+        $hardware = rescue(fn () => QualidadeMaquina::hardwarePorPatrimonio(), [], false);
+        $chave = [];
+        foreach ($computadores as $computador) {
+            $computador->qualidade = QualidadeMaquina::avaliar($computador, $hardware[$computador->numpat] ?? null);
+            // piores primeiro; sem nota nenhuma no fim; empate: o mais antigo primeiro
+            $chave[$computador->numpat] = [$computador->qualidade['nota'] === null, $computador->qualidade['nota'], (string) $computador->data_aquisicao];
+        }
+        $piores = fn ($lista) => $lista->sort(fn ($a, $b) => $chave[$a->numpat] <=> $chave[$b->numpat])->values();
+
+        $this->anexarQuemMaisEntrou($computadores, $filtros);
+
+        $uso = fn ($c, $chave) => $c->uso[$chave] ?? false;
+        $tabelas = [
+            'responsavel' => $piores($computadores->filter(fn ($c) => $c->uso['total'] && !$uso($c, 'outros') && !$uso($c, 'genericos'))),
+            'outros' => $piores($computadores->filter(fn ($c) => $uso($c, 'outros'))),
+            'genericos' => $piores($computadores->filter(fn ($c) => $uso($c, 'genericos'))),
+            // sem login no Fleet: separa as que logaram no domínio (samba) das que não logaram em nenhum dos dois
+            'so_dominio' => $piores($computadores->filter(fn ($c) => !$c->uso['total'] && $c->ultimo_login)),
+            'sem_registro' => $piores($computadores->filter(fn ($c) => !$c->uso['total'] && !$c->ultimo_login)),
+        ];
+
         return view('computadores.lista', $this->comum($filtros) + [
             'computadores' => $computadores,
+            'tabelas' => $tabelas,
+            'percentual' => $this->percentual($request),
             'foraDoPatrimonio' => DominioComputador::foraDoPatrimonio()->count(),
         ]);
     }
@@ -236,6 +266,47 @@ class ComputadorController extends Controller
         }
     }
 
+    /**
+     * Põe em cada computador ($c->quem_mais) quem mais entrou nele: a pessoa que não é o responsável
+     * ('outros') e a conta genérica ('genericos'), com nome, vínculo, % dos logins e quantos mais entraram.
+     */
+    private function anexarQuemMaisEntrou($computadores, array $filtros): void
+    {
+        [, $resumos] = $this->logins($filtros);
+        $codpes = collect($resumos)->flatMap(fn ($r) => array_keys($r['por_pessoa']))->unique();
+        $contas = ContaLogin::whereIn('codpes', $codpes)->get()->keyBy('codpes');
+
+        foreach ($computadores as $computador) {
+            $resumo = $resumos[$computador->numpat] ?? null;
+            $total = $resumo ? $resumo['total'] + $resumo['total_genericos'] : 0;
+            if (!$total) {
+                continue;
+            }
+            $maior = function (array $contagem) use ($contas, $total) {
+                if (!$contagem) {
+                    return null;
+                }
+                arsort($contagem);
+                $quem = array_key_first($contagem);
+                $conta = is_int($quem) ? ($contas[$quem] ?? null) : null;
+
+                return [
+                    'quem' => $quem,
+                    'nome' => is_int($quem) ? ($conta?->nome ?? (string) $quem) : $quem,
+                    'tipo' => is_int($quem) ? ($conta?->tipo ?? 'outro') : 'generica',
+                    'vinculo' => $conta?->vinculo,
+                    'setor' => $conta?->setor,
+                    'pct' => (int) round(100 * $contagem[$quem] / $total),
+                    'mais' => count($contagem) - 1,
+                ];
+            };
+            $computador->quem_mais = [
+                'outros' => $maior(array_diff_key($resumo['por_pessoa'], [$computador->codpes => true])),
+                'genericos' => $maior($resumo['genericos']),
+            ];
+        }
+    }
+
     private function percentual(Request $request): int
     {
         return min(99, max(0, (int) $request->input('percentual', 25)));
@@ -255,12 +326,58 @@ class ComputadorController extends Controller
         return [$computadores, $resumos];
     }
 
+    /**
+     * Máquinas do Fleet cujo nome não é um patrimônio ativo (renomear na própria máquina) e as do
+     * domínio nessa situação que nem estão no Fleet (candidatas a sair do domínio). Não depende do vínculo.
+     */
+    public function acao(Request $request)
+    {
+        $busca = trim((string) $request->input('busca'));
+
+        $maquinas = MaquinasParaCorrigir::listar();
+        $verMac = (bool) $request->user()?->can('admin'); // o MAC só aparece para admin
+        if ($busca !== '') {
+            $tem = fn ($texto) => $texto !== null && mb_stripos((string) $texto, $busca) !== false;
+            $maquinas = $maquinas->filter(fn ($m) => $tem($m->nome) || $tem($m->dominio?->conta) || $tem($m->dominio?->patrimonio_responsavel)
+                || collect($m->redes)->contains(fn ($r) => $tem($r['ip']) || ($verMac && $tem($r['mac'])))
+                || collect($m->usuarios)->contains(fn ($u, $quem) => $tem($u['nome']) || $tem($quem)))->values();
+        }
+
+        // Computadores do patrimônio que logaram no domínio, mas não estão no Fleet: investigar (instalar o Fleet)
+        $meses = in_array((int) $request->input('meses'), [1, 3, 6, 12]) ? (int) $request->input('meses') : null;
+        $noFleet = FleetResultado::whereNotNull('numpat')->distinct()->pluck('numpat')
+            ->merge(rescue(fn () => \App\Models\FleetHost::whereNotNull('numpat')->pluck('numpat'), collect(), false))
+            ->unique()->values()->all();
+        $semFleet = Computador::whereNotNull('ultimo_login')
+            ->whereNotIn('numpat', $noFleet)
+            ->when($meses, fn ($q) => $q->where('ultimo_login', '>=', now()->subMonths($meses)))
+            ->when($busca !== '', function ($q) use ($busca) {
+                $numero = ltrim(preg_replace('/\D/', '', $busca), '0');
+                $q->where(fn ($q) => $q->where('responsavel', 'like', "%{$busca}%")
+                    ->orWhere('setor', 'like', "%{$busca}%")
+                    ->orWhere('samba_hostname', 'like', "%{$busca}%")
+                    ->when($numero !== '', fn ($q) => $q->orWhere('numpat', 'like', "%{$numero}%")));
+            })
+            ->orderByDesc('ultimo_login')
+            ->get();
+
+        return view('computadores.acao', [
+            'maquinas' => $maquinas,
+            'semFleet' => $semFleet,
+            'meses' => $meses,
+            'busca' => $busca,
+            'fleetAtualizadoEm' => rescue(fn () => \App\Models\FleetHost::max('updated_at'), null, false),
+            'dominioAtualizadoEm' => DominioComputador::max('updated_at'),
+        ]);
+    }
+
     /** Docentes e funcionários ativos que não têm nenhum computador ou notebook no nome */
     public function semComputador(Request $request)
     {
         $filtros = $this->filtros($request);
 
-        $pessoas = Pessoa::where('vinculo', $filtros['vinculo'])
+        // só docentes e funcionários ativos; em "todos", os dois
+        $pessoas = Pessoa::whereIn('vinculo', $filtros['vinculo'] === 'todos' ? ['docente', 'funcionario'] : [$filtros['vinculo']])
             ->whereDoesntHave('computadores')
             ->when($filtros['busca'] !== '', fn ($q) => $q->where(fn ($q) => $q
                 ->where('nome', 'like', "%{$filtros['busca']}%")
@@ -288,12 +405,15 @@ class ComputadorController extends Controller
         $vinculo = $request->input('vinculo');
         return [
             // Docentes e funcionários nunca aparecem juntos: sempre um vínculo selecionado
-            'vinculo' => array_key_exists($vinculo, Computador::VINCULOS) ? $vinculo : 'funcionario',
+            // um vínculo de Computador::VINCULOS ou 'todos'; padrão: funcionários
+            'vinculo' => array_key_exists($vinculo, Computador::VINCULOS) || $vinculo === 'todos' ? $vinculo : 'funcionario',
             'busca' => trim((string) $request->input('busca')),
             'tipo' => in_array($request->input('tipo'), ['computador', 'notebook']) ? $request->input('tipo') : null,
             'em_uso' => $request->boolean('em_uso'),
             'sem_antivirus' => $request->boolean('sem_antivirus'),
             'sem_login' => $request->boolean('sem_login'),
+            'no_dominio' => $request->boolean('no_dominio'),
+            'com_antivirus' => $request->boolean('com_antivirus'),
             // '' = todos; 'sem_suporte'; 'nenhum' = não informado; ou o nome exato do sistema
             'so' => trim((string) $request->input('so')),
             'idade_min' => $request->filled('idade_min') ? max(0, (int) $request->input('idade_min')) : null,
@@ -303,11 +423,13 @@ class ComputadorController extends Controller
     private function consulta(array $f): Builder
     {
         return Computador::query()
-            ->where('vinculo', $f['vinculo'])
+            ->when($f['vinculo'] !== 'todos', fn ($q) => $q->where('vinculo', $f['vinculo']))
             ->when($f['tipo'], fn ($q, $tipo) => $q->where('tipo', $tipo))
             ->when($f['em_uso'], fn ($q) => $q->whereNotNull('antivirus')->whereNotNull('ultimo_login'))
             ->when($f['sem_antivirus'], fn ($q) => $q->whereNull('antivirus'))
             ->when($f['sem_login'], fn ($q) => $q->whereNull('ultimo_login'))
+            ->when($f['no_dominio'] ?? false, fn ($q) => $q->whereNotNull('samba_hostname'))
+            ->when($f['com_antivirus'] ?? false, fn ($q) => $q->whereNotNull('antivirus'))
             ->when($f['so'] !== '', fn ($q) => match ($f['so']) {
                 'sem_suporte' => $q->soSemSuporte(),
                 'nenhum' => $q->whereNull('sistema_operacional'),
@@ -332,9 +454,9 @@ class ComputadorController extends Controller
     {
         return [
             'filtros' => $filtros,
-            'resumo' => self::resumo($filtros['vinculo']),
+            'resumo' => self::resumo($filtros['vinculo'] === 'todos' ? null : $filtros['vinculo']),
             // opções do filtro de sistema operacional, com a quantidade no vínculo atual
-            'sistemas' => Computador::where('vinculo', $filtros['vinculo'])->whereNotNull('sistema_operacional')
+            'sistemas' => Computador::when($filtros['vinculo'] !== 'todos', fn ($q) => $q->where('vinculo', $filtros['vinculo']))->whereNotNull('sistema_operacional')
                 ->selectRaw('sistema_operacional, count(*) as total')->groupBy('sistema_operacional')
                 ->orderByDesc('total')->pluck('total', 'sistema_operacional'),
             'porVinculo' => Computador::selectRaw('vinculo, count(*) as total')->groupBy('vinculo')->pluck('total', 'vinculo'),
@@ -351,6 +473,12 @@ class ComputadorController extends Controller
             'total' => $base()->count(),
             'computadores' => $base()->where('tipo', 'computador')->count(),
             'notebooks' => $base()->where('tipo', 'notebook')->count(),
+            // no domínio = tem conta de máquina no samba (casou pelo nome)
+            'computadores_dominio' => $base()->where('tipo', 'computador')->whereNotNull('samba_hostname')->count(),
+            'notebooks_dominio' => $base()->where('tipo', 'notebook')->whereNotNull('samba_hostname')->count(),
+            'com_antivirus' => $base()->whereNotNull('antivirus')->count(),
+            'computadores_antivirus' => $base()->where('tipo', 'computador')->whereNotNull('antivirus')->count(),
+            'notebooks_antivirus' => $base()->where('tipo', 'notebook')->whereNotNull('antivirus')->count(),
             'pessoas' => $base()->distinct()->count('codpes'),
             'em_uso' => $base()->whereNotNull('antivirus')->whereNotNull('ultimo_login')->count(),
             'sem_antivirus' => $base()->whereNull('antivirus')->count(),

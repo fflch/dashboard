@@ -10,13 +10,13 @@
 @section('content')
 @include('computadores._cabecalho')
 
-@if (!in_array($filtros['vinculo'], ['docente', 'funcionario']))
+@if (!in_array($filtros['vinculo'], ['docente', 'funcionario', 'todos']))
     <div class="alert alert-light">
-        Esta listagem considera só docentes e funcionários ativos. Escolha <strong>Docentes</strong> ou <strong>Funcionários</strong> acima.
+        Esta listagem considera só docentes e funcionários ativos. Escolha <strong>Docentes</strong>, <strong>Funcionários</strong> ou <strong>Todos</strong> acima.
     </div>
 @else
     <p class="text-muted">
-        {{ $pessoas->count() }} {{ $filtros['vinculo'] === 'docente' ? 'docentes' : 'funcionários' }} ativos sem nenhum computador
+        {{ $pessoas->count() }} {{ ['docente' => 'docentes', 'funcionario' => 'funcionários', 'todos' => 'docentes e funcionários'][$filtros['vinculo']] }} ativos sem nenhum computador
         ou notebook no nome, segundo o patrimônio. Ao lado, os computadores em que entraram, segundo os logins registrados,
         e quem é o responsável por eles.
     </p>

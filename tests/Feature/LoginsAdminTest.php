@@ -8,7 +8,6 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
-use PhpOffice\PhpSpreadsheet\IOFactory;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
@@ -180,18 +179,6 @@ class LoginsAdminTest extends TestCase
     {
         Carbon::setTestNow('2027-01-01 01:00:00'); // ainda 31/12 às 22h
         $this->actingAs($this->usuario('admin'))->get('/admin/logins/111')->assertSee('Dezembro de 2026');
-    }
-
-    public function test_excel(): void
-    {
-        Login::registrar([self::evento('2026-12-15 09:30:15', host: '=1+1'), self::evento('2026-11-30 08:00:00')]);
-        $this->actingAs($this->usuario('admin'));
-
-        $ler = fn ($url) => IOFactory::load($this->get($url)->assertOk()->assertDownload()->baseResponse->getFile()->getPathname())->getActiveSheet();
-        $mes = $ler('/admin/logins/111/excel?mes=2026-12');
-        $this->assertSame(['111', 'Fulana de Tal', '15/12/2026', '09:30:15', '=1+1', null, 'Local'], $mes->toArray()[1]);
-        $this->assertSame(2, $mes->getHighestRow());
-        $this->assertSame(3, $ler('/admin/logins/111/excel')->getHighestRow());
     }
 
     public function test_comando_guarda_os_logins_do_fleet(): void

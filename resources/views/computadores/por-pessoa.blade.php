@@ -15,7 +15,7 @@
 
 @forelse ($pessoas as $computadores)
     @php($primeiro = $computadores->first())
-    <div class="pessoa" id="pessoa-{{ $primeiro->codpes ?? 0 }}">
+    <div class="pessoa" id="pessoa-{{ $primeiro->codpes ?? 0 }}" data-link>
         <div class="pessoa-cabecalho">
             <span class="nome">
                 <i class="fas fa-user-circle text-muted"></i> {{ $primeiro->responsavel ?? 'Sem responsável' }}

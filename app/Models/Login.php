@@ -82,6 +82,27 @@ class Login extends Model
     }
 
     /**
+     * Recalcula o patrimônio guardado nos logins com a regra atual de Patrimonio::normalizar (o histórico
+     * guarda o número de quando o login entrou). Só mexe nos nomes de máquina cujo número mudou.
+     *
+     * @return int quantos logins foram corrigidos
+     */
+    public static function corrigirPatrimonios(): int
+    {
+        $corrigidos = 0;
+        foreach (self::select('host_name', 'numpat')->distinct()->get() as $l) {
+            $numpat = Patrimonio::normalizar($l->host_name);
+            if ($numpat !== $l->numpat) {
+                $corrigidos += self::where('host_name', $l->host_name)
+                    ->where(fn ($q) => $l->numpat === null ? $q->whereNull('numpat') : $q->where('numpat', $l->numpat))
+                    ->update(['numpat' => $numpat]);
+            }
+        }
+
+        return $corrigidos;
+    }
+
+    /**
      * Tira as repetições do mesmo login vindo de fontes diferentes: os eventos ficam sempre; os das
      * outras fontes só se não houver outro da mesma conta e máquina em volta do mesmo horário.
      *

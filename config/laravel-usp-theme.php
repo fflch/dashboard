@@ -10,12 +10,27 @@ $menu = [
         'url' => config('app.url') . '/computadores',
     ],
     [
+        // não depende do vínculo, por isso fica fora das abas de Computadores
+        'text' => '<i class="fas fa-tools"></i> Necessário ação',
+        'url' => config('app.url') . '/computadores/acao',
+    ],
+    [
         'text' => '<i class="fas fa-user-shield"></i> Admin',
         'can' => 'admin',
         'submenu' => [
             [
                 'text' => '<i class="fas fa-user-clock"></i> Logins dos funcionários',
                 'url' => config('app.url') . '/admin/logins',
+                'can' => 'admin',
+            ],
+            [
+                'text' => '<i class="fas fa-search"></i> Investigar logins',
+                'url' => config('app.url') . '/admin/investigar',
+                'can' => 'admin',
+            ],
+            [
+                'text' => '<i class="fas fa-exchange-alt"></i> Mapeamento de patrimônios',
+                'url' => config('app.url') . '/admin/patrimonios',
                 'can' => 'admin',
             ],
         ],

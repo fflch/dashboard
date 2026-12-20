@@ -11,13 +11,34 @@ class DominioComputador extends Model
 {
     protected $table = 'dominio_computadores';
 
-    protected $fillable = ['hostname', 'conta', 'numpat', 'ultimo_login', 'criado_em', 'sistema_operacional', 'desativado', 'dn'];
+    protected $fillable = ['hostname', 'conta', 'numpat', 'patrimonio_situacao', 'patrimonio_computador', 'patrimonio_descricao',
+        'patrimonio_codpes', 'patrimonio_responsavel', 'ultimo_login', 'criado_em', 'sistema_operacional', 'desativado', 'dn'];
 
     protected $casts = [
         'ultimo_login' => 'datetime',
         'criado_em' => 'datetime',
         'desativado' => 'boolean',
+        'patrimonio_computador' => 'boolean',
     ];
+
+    /** O número do nome existe no patrimônio (só preenchido para os que não são computadores ativos) */
+    public function getPatrimonioConhecidoAttribute(): bool
+    {
+        return $this->patrimonio_situacao !== null;
+    }
+
+    /** Ex.: "Baixado", "Ativo, mas não é computador/notebook" */
+    public function getPatrimonioSituacaoTextoAttribute(): ?string
+    {
+        if ($this->patrimonio_situacao === null) {
+            return null;
+        }
+        if ($this->patrimonio_situacao === 'Ativo' && $this->patrimonio_computador === false) {
+            return 'Ativo, mas não é computador nem notebook';
+        }
+
+        return $this->patrimonio_situacao;
+    }
 
     /** Não identificados: sem patrimônio no nome ou com um patrimônio que não está entre os computadores ativos */
     public function scopeForaDoPatrimonio(Builder $query): Builder
@@ -25,6 +46,12 @@ class DominioComputador extends Model
         return $query->where(fn ($q) => $q
             ->whereNull('numpat')
             ->orWhereNotIn('numpat', Computador::select('numpat')));
+    }
+
+    /** Controladores do domínio (a própria máquina do samba), que ficam na OU Domain Controllers */
+    public function getControladorAttribute(): bool
+    {
+        return stripos((string) $this->dn, 'OU=Domain Controllers,') !== false;
     }
 
     /** Último login há $meses meses ou mais, ou nunca logou */

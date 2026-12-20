@@ -10,6 +10,18 @@
     .resumo .borda-verde { border-left-color: #198754; }
     .resumo .destaque { background: #f3faf6; }
     .resumo .borda-amarela { border-left-color: #ffc107; }
+    .tabela-resumo-topo th, .tabela-resumo-topo td { vertical-align: middle; border-top: 1px solid #eef1f4; padding: .25rem .5rem; }
+    .tabela-resumo-topo thead th { border-top: 0; font-size: .75rem; color: #6c757d; text-transform: uppercase; letter-spacing: .03em; font-weight: 500; }
+    .tabela-resumo-topo tbody th { font-weight: 500; white-space: nowrap; }
+    .tabela-resumo-topo .numero { font-size: 1.4rem; font-weight: 600; color: #212529; }
+    .tabela-resumo-topo .numero.text-warning { color: #d39e00 !important; }
+    .tabela-resumo-topo a.numero:hover { color: #0d6efd; text-decoration: none; }
+    .tabela-resumo-topo thead th.contexto-tabela { font-weight: 700; color: #0d6efd !important; }
+    .antivirus-tipo { color: inherit; }
+    .antivirus-tipo:hover { text-decoration: none; }
+    .antivirus-tipo:hover .antivirus-rotulo { color: #0d6efd; }
+    .antivirus-rotulo { font-weight: 500; }
+    .numero-medio { font-size: 1.4rem; font-weight: 600; line-height: 1.2; }
 
     .tabela-computadores { font-size: .9rem; }
     .tabela-computadores th { white-space: nowrap; font-size: .75rem; text-transform: uppercase; letter-spacing: .03em; color: #6c757d; border-top: 0; }

@@ -4,7 +4,15 @@
 
 <div class="d-flex flex-wrap justify-content-between align-items-end mb-3">
     <div>
-        <h1 class="h3 mb-1"><i class="fas fa-desktop text-primary"></i> Computadores</h1>
+        {{-- o vínculo escolhido é o contexto da página (as telas que não dependem dele ficam só com "Computadores") --}}
+        @php($independe = request()->routeIs('computadores.lista.dominio'))
+        @php($contexto = \App\Models\Computador::VINCULOS[$filtros['vinculo']] ?? 'todos os vínculos')
+        <h1 class="h3 mb-1">
+            <i class="fas fa-desktop text-primary"></i> Computadores
+            @unless ($independe)
+                <span class="text-primary">de {{ $contexto }}</span>
+            @endunless
+        </h1>
         <small class="text-muted">
             Patrimônio (replicado, dados do
             <a href="https://uspdigital.usp.br/mercurioweb/aiPatrimonio.jsp" target="_blank" rel="noopener">sistema de patrimônio da USP – Mercúrio</a>)
@@ -19,63 +27,58 @@
 
     {{-- Docentes e funcionários nunca aparecem juntos --}}
     <div class="btn-group mt-2 vinculos" role="group" aria-label="Vínculo do responsável">
-        @foreach (\App\Models\Computador::VINCULOS as $chave => $rotulo)
+        @foreach (\App\Models\Computador::VINCULOS + ['todos' => 'Todos'] as $chave => $rotulo)
             <a href="{{ url()->current() . '?' . http_build_query(['vinculo' => $chave] + request()->except('vinculo')) }}"
                class="btn btn-sm {{ $filtros['vinculo'] === $chave ? 'btn-primary' : 'btn-outline-primary' }}">
-                {{ $rotulo }} <span class="badge badge-light">{{ $porVinculo[$chave] ?? 0 }}</span>
+                {{ $rotulo }} <span class="badge badge-light">{{ $chave === 'todos' ? array_sum($porVinculo->all()) : ($porVinculo[$chave] ?? 0) }}</span>
             </a>
         @endforeach
     </div>
 </div>
 
+@php($n = fn ($v) => number_format($v, 0, ',', '.'))
+@php($de = fn ($v, $total) => $total ? round(100 * $v / $total) . '%' : '—')
 <div class="row resumo mb-3">
-    <div class="col-12 col-md-6 col-xl-3 mb-2">
-        <a href="{{ $url(['em_uso' => 1]) }}"><div class="card borda-verde destaque h-100"><div class="card-body py-2">
-            <div class="d-flex align-items-baseline">
-                <div class="numero text-success"><i class="fas fa-flag"></i> {{ number_format($resumo['em_uso'], 0, ',', '.') }}</div>
-                <div class="ml-2 text-success font-weight-bold">{{ $pct($resumo['em_uso']) }}%</div>
-            </div>
-            <div class="rotulo">em uso: com antivírus e login no domínio</div>
-            <div class="progress mt-1" style="height: 5px">
-                <div class="progress-bar bg-success" style="width: {{ $pct($resumo['em_uso']) }}%"></div>
-            </div>
-        </div></div></a>
+    <div class="col-12 col-lg-8 col-xl-6 mb-2">
+        <div class="card borda-azul h-100"><div class="card-body py-2">
+            <table class="table table-sm tabela-resumo-topo mb-0">
+                <thead>
+                    <tr><th class="text-primary contexto-tabela">{{ $filtros['vinculo'] === 'todos' ? 'Todos' : $contexto }}</th><th class="text-right">Total</th><th class="text-right">No domínio</th><th class="text-right">10+ anos</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (['computador' => ['Computadores', 'fa-desktop', 'computadores'], 'notebook' => ['Notebooks', 'fa-laptop', 'notebooks']] as $tipo => [$rotulo, $icone, $chave])
+                    <tr>
+                        <th><i class="fas {{ $icone }} text-muted"></i> {{ $rotulo }}</th>
+                        <td class="text-right"><a href="{{ $url(['tipo' => $tipo]) }}" class="numero">{{ $n($resumo[$chave]) }}</a></td>
+                        <td class="text-right">
+                            <a href="{{ $url(['tipo' => $tipo, 'no_dominio' => 1]) }}" class="numero">{{ $n($resumo["{$chave}_dominio"]) }}</a>
+                            <small class="text-muted">{{ $de($resumo["{$chave}_dominio"], $resumo[$chave]) }}</small>
+                        </td>
+                        <td class="text-right"><a href="{{ $url(['tipo' => $tipo, 'idade_min' => 10]) }}" class="numero text-warning">{{ $n($resumo["{$chave}_10_anos"]) }}</a></td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div></div>
     </div>
-    <div class="col-6 col-md-3 col-xl mb-2">
-        <a href="{{ $url([]) }}"><div class="card borda-azul h-100"><div class="card-body py-2">
-            <div class="numero">{{ number_format($resumo['total'], 0, ',', '.') }}</div>
-            <div class="rotulo">ativos no patrimônio · {{ $resumo['computadores'] }} comp. / {{ $resumo['notebooks'] }} note · {{ $resumo['pessoas'] }} pessoas</div>
-        </div></div></a>
-    </div>
-    <div class="col-6 col-md-3 col-xl mb-2">
-        <a href="{{ $url(['sem_antivirus' => 1]) }}"><div class="card borda-laranja h-100"><div class="card-body py-2">
-            <div class="numero">{{ $resumo['sem_antivirus'] }}</div>
-            <div class="rotulo">sem antivírus</div>
-        </div></div></a>
-    </div>
-    <div class="col-6 col-md-3 col-xl mb-2">
-        <a href="{{ $url(['sem_login' => 1]) }}"><div class="card borda-amarela h-100"><div class="card-body py-2">
-            <div class="numero">{{ $resumo['sem_login'] }}</div>
-            <div class="rotulo">sem login no domínio</div>
-        </div></div></a>
-    </div>
-    <div class="col-6 col-md-3 col-xl mb-2">
-        <a href="{{ $url(['sem_antivirus' => 1, 'sem_login' => 1]) }}"><div class="card borda-vermelha h-100"><div class="card-body py-2">
-            <div class="numero">{{ $resumo['sem_ambos'] }}</div>
-            <div class="rotulo">sem antivírus e sem login</div>
-        </div></div></a>
-    </div>
-    <div class="col-6 col-md-3 col-xl mb-2">
-        <a href="{{ $url(['idade_min' => 10, 'tipo' => 'computador']) }}"><div class="card borda-vermelha h-100"><div class="card-body py-2">
-            <div class="numero"><i class="fas fa-desktop text-muted"></i> {{ $resumo['computadores_10_anos'] }}</div>
-            <div class="rotulo">computadores com 10 anos ou mais</div>
-        </div></div></a>
-    </div>
-    <div class="col-6 col-md-3 col-xl mb-2">
-        <a href="{{ $url(['idade_min' => 10, 'tipo' => 'notebook']) }}"><div class="card borda-vermelha h-100"><div class="card-body py-2">
-            <div class="numero"><i class="fas fa-laptop text-muted"></i> {{ $resumo['notebooks_10_anos'] }}</div>
-            <div class="rotulo">notebooks com 10 anos ou mais</div>
-        </div></div></a>
+    <div class="col-12 col-sm-6 col-lg-4 col-xl-3 mb-2">
+        <div class="card borda-verde destaque h-100"><div class="card-body py-2">
+            <div class="rotulo mb-1"><i class="fas fa-shield-alt text-success"></i> com antivírus (WithSecure) · {{ $contexto }}</div>
+            @foreach (['computador' => ['Computadores', 'fa-desktop', 'computadores'], 'notebook' => ['Notebooks', 'fa-laptop', 'notebooks']] as $tipo => [$rotulo, $icone, $chave])
+                @php($comAv = $resumo["{$chave}_antivirus"])
+                @php($p = $resumo[$chave] ? round(100 * $comAv / $resumo[$chave]) : 0)
+                <a href="{{ $url(['tipo' => $tipo, 'com_antivirus' => 1]) }}" class="d-block antivirus-tipo">
+                    <div class="d-flex align-items-baseline">
+                        <span class="antivirus-rotulo"><i class="fas {{ $icone }} text-muted"></i> {{ $rotulo }}</span>
+                        <span class="numero-medio text-success ml-auto">{{ $n($comAv) }}</span>
+                        <span class="ml-2 text-success font-weight-bold small" style="width: 2.6rem; text-align: right">{{ $p }}%</span>
+                    </div>
+                    <div class="progress mb-2" style="height: 5px">
+                        <div class="progress-bar bg-success" style="width: {{ $p }}%"></div>
+                    </div>
+                </a>
+            @endforeach
+        </div></div>
     </div>
 </div>
 
@@ -109,7 +112,7 @@
     </li>
 </ul>
 
-{{-- A lista do domínio tem filtros próprios (computadores/dominio.blade.php) --}}
+{{-- A lista do domínio tem filtros próprios --}}
 @unless (request()->routeIs('computadores.lista.dominio'))
 <form method="GET" class="filtros form-inline mb-3">
     <input type="hidden" name="vinculo" value="{{ $filtros['vinculo'] }}">
@@ -140,6 +143,14 @@
     <div class="custom-control custom-checkbox mr-3 mb-1">
         <input type="checkbox" class="custom-control-input" id="f-login" name="sem_login" value="1" @checked($filtros['sem_login'])>
         <label class="custom-control-label" for="f-login">Sem login no domínio</label>
+    </div>
+    <div class="custom-control custom-checkbox mr-3 mb-1">
+        <input type="checkbox" class="custom-control-input" id="f-dominio" name="no_dominio" value="1" @checked($filtros['no_dominio'])>
+        <label class="custom-control-label" for="f-dominio">No domínio</label>
+    </div>
+    <div class="custom-control custom-checkbox mr-3 mb-1">
+        <input type="checkbox" class="custom-control-input" id="f-com-av" name="com_antivirus" value="1" @checked($filtros['com_antivirus'])>
+        <label class="custom-control-label" for="f-com-av">Com antivírus</label>
     </div>
     <label class="mr-1 mb-1" for="f-idade">Com</label>
     <input type="number" min="0" max="50" id="f-idade" name="idade_min" value="{{ $filtros['idade_min'] }}"

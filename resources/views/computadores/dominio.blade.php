@@ -87,15 +87,7 @@
                         <span class="badge badge-secondary ml-1" title="Conta da máquina desativada no domínio">desativada</span>
                     @endif
                 </td>
-                <td>
-                    @if ($maquina->patrimonio)
-                        <a href="https://uspdigital.usp.br/mercurioweb/PatrimonioMostrar?numpat={{ urlencode($maquina->patrimonio) }}"
-                           target="_blank" rel="noopener" title="Ver no Mercúrio">{{ $maquina->patrimonio }}</a>
-                        <span class="sub text-muted">fora dos ativos do patrimônio</span>
-                    @else
-                        <span class="text-muted">sem patrimônio no nome</span>
-                    @endif
-                </td>
+                <td>@include('computadores._patrimonio_fora', ['numpat' => $maquina->numpat, 'dominio' => $maquina])</td>
                 <td>
                     @if ($maquina->ultimo_login)
                         <span class="{{ $maquina->ultimo_login->lt(now()->subMonths(6)) ? 'text-warning' : '' }}"

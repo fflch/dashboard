@@ -13,20 +13,27 @@ Computadores e notebooks ativos do patrimônio, cruzados com outras fontes:
 | Replicado (`BEMPATRIMONIADO`, `PESSOA`, `LOCALIZAPESSOA`) | patrimônio, tipo, responsável, vínculo, data de aquisição, marca/modelo |
 | Samba (LDAP, só leitura) | último login da máquina no domínio da FFLCH e sistema operacional |
 | WithSecure (`withsecure.csv`) | antivírus instalado e versão |
-| Fleet (API, só leitura) | resultados dos reports do osquery: logins em cada máquina (aba *Usado por outros*), IP, MAC, programas instalados |
+| Fleet (API, só leitura) | hosts cadastrados (IP, MAC, CPU, memória, disco, sistema) e resultados dos reports do osquery: logins em cada máquina (aba *Usado por outros*), IP, MAC, hardware, programas instalados |
 
-Os vínculos nunca aparecem juntos: escolha no topo da página (o padrão é **Funcionários**). O vínculo é o do responsável no `LOCALIZAPESSOA` da unidade: **Docentes** e **Funcionários** ativos, **Aposentados** (docentes e servidores) e **Outros** (sem vínculo ativo nem aposentadoria na FFLCH, ex.: docentes de outras unidades). Quem tem mais de um fica com o primeiro dessa ordem.
+Escolha o vínculo no topo da página (o padrão é **Funcionários**), ou **Todos** para ver os equipamentos de todos os vínculos juntos; o título da página mostra o vínculo escolhido. O vínculo é o do responsável no `LOCALIZAPESSOA` da unidade: **Docentes** e **Funcionários** ativos, **Aposentados** (docentes e servidores) e **Outros** (sem vínculo ativo nem aposentadoria na FFLCH, ex.: docentes de outras unidades). Quem tem mais de um fica com o primeiro dessa ordem.
 
-Pessoas falecidas (`COMPLPESSOA.dtaflc`) nunca aparecem: nem na lista de pessoas nem como responsáveis (os equipamentos delas ficam fora do dashboard). Há seis abas:
+Pessoas falecidas (`COMPLPESSOA.dtaflc`) nunca aparecem: nem na lista de pessoas nem como responsáveis (os equipamentos delas ficam fora do dashboard). Há seis abas, mais a página **Necessário ação**, que tem item próprio no menu do topo por não depender do vínculo:
 
 - **Resumo** (página inicial): quantos computadores e notebooks cada setor e cada pessoa têm. Na tabela por pessoa, que porcentagem dos equipamentos dela é usada por outras pessoas, com contas genéricas (mais de 25% dos logins, como na aba *Usado por outros*) e sem nenhum login registrado (uso desconhecido).
 - **Por pessoa:** em ordem alfabética, com quantos computadores e notebooks cada pessoa tem.
 - **Por setor:** os equipamentos agrupados pelo setor do responsável (`LOCALIZAPESSOA`).
-- **Lista:** todos os equipamentos, dos mais antigos para os mais novos. A subaba **No domínio, fora do patrimônio** mostra as máquinas do domínio samba que não identificamos entre os computadores ativos do patrimônio (sem patrimônio no nome, ou com um baixado/transferido/de outro tipo de bem), com o filtro **sem login há X meses ou mais** (inclui as que nunca logaram): candidatas a serem apagadas do domínio. Essa lista não depende do vínculo.
+- **Lista:** todos os equipamentos, em quatro tabelas pelos logins do Fleet: **usados pelo responsável**, **usados por outras pessoas** (com a pessoa que mais entrou, sem contar o responsável), **usados com contas genéricas** (com a conta mais usada) (mais de 25% dos logins, como na aba *Usado por outros*; uma máquina pode estar nas duas), **com login no domínio, sem login no Fleet** (em uso, mas provavelmente sem o Fleet instalado) e **sem login no domínio nem no Fleet**. Todas com as piores máquinas primeiro, pelo indicador de qualidade (sem nota nenhuma no fim; empate: a mais antiga primeiro). Clicar numa máquina abre o resumo do indicador. A subaba **No domínio, fora do patrimônio** mostra as máquinas do domínio samba que não identificamos entre os computadores ativos do patrimônio (sem patrimônio no nome, ou com um baixado/transferido/de outro tipo de bem), com o filtro **sem login há X meses ou mais** (inclui as que nunca logaram): candidatas a serem apagadas do domínio. Essa lista não depende do vínculo.
 - **Usado por outros:** equipamentos em que mais de 25% dos logins (report *todos logins* do Fleet; o limite é ajustável) não são do responsável no patrimônio. O filtro **Quem entrou** separa o tipo de acesso: **funcionários**, **docentes**, **estagiários**, **outros vínculos** (alunos, pós-doutorandos etc.) e **contas genéricas**. A conta do domínio de uma pessoa é o número USP (`SMBDOMAIN\5385361` → codpes `5385361`), e o vínculo dela vem do replicado; as demais contas (ex.: `SMBDOMAIN\ti`) são genéricas. O mesmo login repetido pelo Windows conta uma vez. Mostra quem mais entrou em cada máquina, com o vínculo.
 - **Sem computador:** docentes ou funcionários ativos sem nenhum equipamento no nome, com os computadores em que entraram (logins do Fleet) e o responsável por eles.
+- **Necessário ação** (menu do topo, `/computadores/acao`): máquinas cujo nome não é um patrimônio ativo. As do Fleet estão no domínio com o nome errado e precisam ser renomeadas na própria máquina: mostra hostname, IP, quem entrou nela (histórico de logins, com nome e vínculo), modelo e número de série. O MAC só aparece para admin. As que estão só no domínio samba (não aparecem no Fleet) são candidatas a sair do domínio. Quando o número do nome não existe no patrimônio, a máquina é marcada como **digitado errado**, com os prováveis patrimônios certos: o mesmo número com dois dígitos vizinhos trocados (049831 → 049381) ou com o outro prefixo (008 ↔ 200), que sejam computadores ativos; os que ainda não estão no domínio nem no Fleet vêm primeiro. É só uma sugestão: confira a plaqueta antes de renomear. Quando a mesma máquina (patrimônio ativo) tem mais de uma conta no domínio, fica a que está no Fleet ou, se nenhuma estiver, a de login mais recente; as outras aparecem como **conta repetida**, candidatas a sair do domínio. Ordem: usadas por pessoas, só com contas genéricas, no Fleet sem login, contas repetidas, só no domínio com patrimônio conhecido (baixado ou que não é computador, com link para o Mercúrio e o responsável) e só no domínio sem patrimônio válido no nome. O controlador do domínio (OU *Domain Controllers*) não aparece. Não depende do vínculo. Abaixo, a seção **Com login no domínio, mas fora do Fleet**: computadores ativos do patrimônio (de todos os vínculos) que logaram no domínio e não aparecem no Fleet, do login mais recente para o mais antigo, com filtro de 1, 3, 6 ou 12 meses. Estão em uso, mas sem o Fleet: investigar e instalar. Essa seção não entra no número do título.
 
-Os filtros valem para todas as abas: tipo, sistema operacional (incluindo *sem suporte*), *em uso*, *sem antivírus*, *sem login no domínio* e *com X anos ou mais*.
+#### Indicador de qualidade
+
+Nota de 0 a 100 (`app/Support/QualidadeMaquina.php`): média ponderada de idade (30%), processador (35%), memória (20%) e sistema (15%). Idade: até 3 anos vale 100 e chega a 0 com 11 anos. Processador: pela geração equivalente à da Intel (2ª ≈ 0, 8ª ≈ 60-75, 12ª em diante = 100; Ryzen N000 ≈ Intel N+6; Celeron, Pentium e Atom = 10). Memória: 4 GB = 0, 8 GB = 50, 16 GB ou mais = 100. Sistema: Windows 11 = 100, Windows 10 = 30. Abaixo de 40 é *ruim*, abaixo de 70 *regular*, senão *boa*. O hardware vem da lista de hosts do Fleet e do report *hardware* (que vale mais quando tem). Parte que falta sai da conta: máquina fora do Fleet é avaliada só pela idade e pelo sistema do samba, e fica marcada como *sem hardware*.
+
+No topo, um quadro com computadores e notebooks: total, no domínio (com conta de máquina no samba) e com 10 anos ou mais, além de quantos têm antivírus; cada número abre a lista filtrada.
+
+Os filtros valem para todas as abas: tipo, sistema operacional (incluindo *sem suporte*), *em uso*, *sem antivírus*, *sem login no domínio*, *no domínio*, *com antivírus* e *com X anos ou mais*.
 
 Um equipamento está **em uso** (bandeira verde) quando tem antivírus **e** já teve login no domínio.
 
@@ -96,8 +103,8 @@ O comando:
 1. busca no replicado os computadores e notebooks ativos e os docentes e funcionários ativos da unidade;
 2. junta os dados do samba e do WithSecure;
 3. grava tudo nas tabelas `computadores` e `pessoas`, e apaga os equipamentos que deixaram de estar ativos;
-4. copia os resultados dos reports do Fleet para a tabela `fleet_resultados` (esse passo roda mesmo se o replicado falhar).
-5. busca no replicado (`LOCALIZAPESSOA` de qualquer unidade e `PESSOA`) o nome e o vínculo de cada número USP que aparece nos logins, e grava na tabela `contas_login`. O tipo segue esta ordem: docente ativo, servidor ativo (funcionário), estagiário; senão *outro vínculo* (ex.: Aluno de Graduação) ou *sem vínculo ativo*.
+4. copia os resultados dos reports do Fleet para a tabela `fleet_resultados` e os hosts cadastrados para `fleet_hosts` (esses passos rodam mesmo se o replicado falhar).
+5. busca no replicado (`LOCALIZAPESSOA` de qualquer unidade e `PESSOA`) o nome e o vínculo de cada número USP que aparece nos logins (report atual e histórico), e grava na tabela `contas_login`. O tipo segue esta ordem: docente ativo, servidor ativo (funcionário), estagiário; senão *outro vínculo* (ex.: Aluno de Graduação) ou *sem vínculo ativo*.
 
 Ele roda sozinho **a cada 15 minutos** (veja `routes/console.php`). Em desenvolvimento, quem dispara o agendamento é o container `scheduler` (`php artisan schedule:work`). Em produção, use o mesmo container ou uma entrada no cron:
 
@@ -113,11 +120,13 @@ O sync lê os objetos `computer` do domínio pelo LDAP (só busca, nunca escreve
 
 O hostname é casado pelo `sAMAccountName` (nome da conta da máquina, que mantém o patrimônio mesmo se ela for renomeada) e, se não tiver patrimônio, pelo `cn`. O samba **não** registra qual usuário entrou em cada máquina: o último login é o da própria máquina no domínio.
 
-Além de casar com o patrimônio, o sync copia todas as máquinas do domínio para `dominio_computadores` (nome, conta, último login, data de entrada no domínio, sistema, OU e se a conta está desativada), trocando a cópia inteira a cada vez: máquina apagada no domínio some do dashboard no sync seguinte. Se o LDAP falhar, a cópia anterior fica.
+Além de casar com o patrimônio, o sync copia todas as máquinas do domínio para `dominio_computadores` (nome, conta, último login, data de entrada no domínio, sistema, OU e se a conta está desativada), trocando a cópia inteira a cada vez. Para as que têm no nome um patrimônio que não é computador ativo, guarda também o que o replicado diz desse número (situação, como *Baixado*, se é computador, marca/modelo e responsável), mostrado em *Necessário ação* e na subaba *No domínio, fora do patrimônio*: máquina apagada no domínio some do dashboard no sync seguinte. Se o LDAP falhar, a cópia anterior fica.
 
 ### Fleet
 
-O sync lê pela API do Fleet 5 (https://fleet.fflch.usp.br) todos os reports salvos (`GET /api/v1/fleet/reports`) e os últimos resultados de cada um (`GET /api/v1/fleet/reports/{id}/report`). Os reports são os criados na tela **Reports** do Fleet (hoje: *hostname e macaddress*, *programas instalados*, *todos logins* e *últimos logins*); um report novo entra no próximo sync sem mudar o código.
+O sync lê pela API do Fleet 5 (https://fleet.fflch.usp.br) todos os reports salvos (`GET /api/v1/fleet/reports`) e os últimos resultados de cada um (`GET /api/v1/fleet/reports/{id}/report`). Os reports são os criados na tela **Reports** do Fleet (hoje: *hardware*, *hostname e macaddress*, *programas instalados*, *todos logins* e *últimos logins*); um report novo entra no próximo sync sem mudar o código.
+
+O sync também copia todos os hosts cadastrados (`GET /api/v1/fleet/hosts`, inclusive offline) para `fleet_hosts`: nome, patrimônio extraído do nome, IP e MAC principais, status, último contato, sistema, fabricante, modelo, número de série e o host inteiro em json (`dados`, sem o inventário de software). A cópia é trocada inteira a cada sync; se o Fleet falhar, fica a anterior.
 
 Configure no `.env`:
 
@@ -128,7 +137,7 @@ FLEET_TOKEN=
 
 O token é de um usuário *API-only* do Fleet (`fleetctl user create --api-only ...`); para só ler, basta o papel *Observer*. Ele aparece uma vez só ao criar o usuário; guarde-o só no `.env`, nunca no git.
 
-A aba *Usado por outros* lê o report `todos logins`, que precisa ter as colunas `username` e `login`. Se ele for renomeado no Fleet, informe o nome novo em `FLEET_REPORT_LOGINS` no `.env`. IP e MAC vêm do report *hostname e macaddress* e, por enquanto, ficam só no banco (o copaco não é mais usado).
+A aba *Usado por outros* lê o report `todos logins`, que precisa ter as colunas `username` e `login`. Se ele for renomeado no Fleet, informe o nome novo em `FLEET_REPORT_LOGINS` no `.env`. IP e MAC vêm do report *hostname e macaddress* (ou, se faltar, do host) e aparecem em *Necessário ação*; o hardware do indicador de qualidade vem do report *hardware* e dos hosts. Se esses reports forem renomeados, informe os nomes novos em `FLEET_REPORT_REDE` e `FLEET_REPORT_HARDWARE`.
 
 Cada linha de resultado vira uma linha em `fleet_resultados`:
 
@@ -145,6 +154,15 @@ A cada sync as linhas de cada report são trocadas pelas atuais, e as de reports
 ### Histórico de logins (só admin)
 
 O menu **Admin > Logins dos funcionários** (`/admin/logins`) lista os funcionários ativos e, para cada um, os logins do mês por dia e computador, com exportação para Excel (do mês ou de todo o histórico). Um gráfico mostra o primeiro login de cada dia do mês, com a média e a mediana do horário (acesso remoto por RDP não conta). Só entra quem tem a permissão `admin` da senha única (`SENHAUNICA_ADMINS`).
+
+### Investigar logins (só admin)
+
+O menu **Admin > Investigar logins** (`/admin/investigar`) tem duas buscas, com período opcional (de/até):
+
+- **Por pessoa:** digite o número USP (só números; contas genéricas e números que não são de uma pessoa são recusados). Mostra todos os logins dela, de qualquer vínculo (funcionário, docente, aluno...), por dia e computador, com ou sem patrimônio no nome, e o responsável pelo patrimônio de cada máquina. Nome e vínculo vêm das cópias locais ou, se a pessoa não estiver nelas, do replicado.
+- **Por computador:** patrimônio em qualquer formato ou o nome da máquina. Mostra todos os logins nela, de todas as contas (números USP e contas genéricas), por dia e conta.
+
+Aqui entram todas as origens do histórico, cada horário marcado com o tipo: local, remoto (RDP), por cache e o último login informado pela máquina (horário aproximado). O mesmo login vindo de fontes diferentes aparece uma vez.
 
 Os logins ficam na tabela `logins`, que só acumula: o que sai do Fleet continua guardado aqui. Ela é alimentada a cada 15 minutos pelo `scheduler`, e também pelo `computadores:sync`:
 
@@ -166,7 +184,14 @@ Todas as fontes ficam guardadas, mas a tela, a lista e o Excel só mostram **log
 
 O CSV do WithSecure fica em `ANTIGO/data`, ou na pasta indicada em `DASHBOARD_CSV_PATH`. Para atualizar os dados, substitua o arquivo e rode o sync.
 
-O hostname é casado com o patrimônio ignorando o separador. Assim `200-052821`, `200.052821`, `200052821` e `LINUX200052821` são o mesmo patrimônio. Um nome com só 6 dígitos (ex.: `CEDHAL-048491`) recebe o prefixo `008`.
+### Mapeamento de patrimônios (só admin)
+
+Alguns nomes não dizem qual é o patrimônio: `049951` pode ser 008.049951 ou 200.049951. A tabela `patrimonio_mapeamentos` (nome da máquina → patrimônio) vale **antes** da regra abaixo, em todas as fontes (Fleet, domínio, WithSecure, histórico de logins, buscas).
+
+- O `computadores:sync` verifica sozinho, **uma vez**, os nomes que a regra não resolve mas têm candidatos: só 6 dígitos (`049951`: procura 008.049951 e 200.049951) ou um dígito a mais (`2000-031567`, `200-0052833`: procura cada número de 9 dígitos que sobra tirando um). A busca é no patrimônio (replicado, os mesmos dados do Mercúrio). Se só um candidato existe, ou só um é computador ativo, ele entra na tabela. Se nenhum ou os dois existem, o nome fica registrado sem patrimônio, com o motivo, e só é testado de novo depois de 30 dias. Se o replicado não responder, nada é registrado.
+- O menu **Admin > Mapeamento de patrimônios** (`/admin/patrimonios`) mostra a tabela (os que estão a resolver primeiro) e permite incluir, trocar e excluir mapeamentos de qualquer nome. O que o admin grava nunca é mudado pelo sync. Vale a partir da próxima sincronização.
+
+O hostname é casado com o patrimônio ignorando o separador: patrimônio é "3 dígitos, qualquer separador (ou nenhum), 6 dígitos", com qualquer texto em volta. Assim `200-052821`, `200.052821`, `200052821`, `200--052821`, `200 - 052821` e `LINUX200052821` são o mesmo patrimônio. Se o nome tiver mais de um número nesse formato, fica o que existe entre os computadores ativos (senão, o primeiro). Só um nome sem esse formato e com 6 dígitos (ex.: `CEDHAL-048491`) recebe o prefixo `008`, e não quando há 3 ou mais dígitos colados antes (`2000-031567` não é 008.031567: esses vão para o mapeamento). O histórico de logins guarda o patrimônio de quando o login entrou; se a regra mudar, o `computadores:sync` recalcula o dos logins antigos.
 
 Cada fonte é uma classe em `app/Services/Fontes/` que implementa `FonteComputadores`. Para trocar um CSV pela conexão com o serviço real, escreva outra classe com a mesma interface e troque o nome dela em `config/dashboard.php`.
 
