@@ -20,6 +20,7 @@ Route::get('/computadores/logins', [ComputadorController::class, 'loginsDeOutros
 // A antiga aba de contas genéricas virou um filtro da aba de logins
 Route::get('/computadores/contas-genericas', fn () => redirect()->route('computadores.logins', request()->query() + ['acesso' => ['generica']]));
 Route::get('/computadores/acao', [ComputadorController::class, 'acao'])->name('computadores.acao');
+Route::get('/computadores/rede', [ComputadorController::class, 'rede'])->name('computadores.rede');
 Route::get('/computadores/sem-computador', [ComputadorController::class, 'semComputador'])->name('computadores.sem-computador');
 
 // Só admin

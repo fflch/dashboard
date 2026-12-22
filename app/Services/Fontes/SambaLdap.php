@@ -81,8 +81,65 @@ class SambaLdap implements FonteComputadores
         return $this->todos = $todos;
     }
 
-    /** Objetos computer do domínio, com os atributos em minúsculas */
-    private function computadores(): array
+    /**
+     * IPs que as máquinas registraram no DNS do domínio (zona no LDAP, em DC=DomainDnsZones), pelos registros A:
+     * [nome em minúsculas => ['ip' => '10.84.0.65', 'registrado_em' => 'Y-m-d H:i:s' ou null]].
+     * Com mais de um IP para o nome, fica o registrado mais recentemente. registrado_em vazio: registro estático
+     * (ou o samba não guarda a data). Só leitura, como o resto.
+     */
+    public function dns(): array
+    {
+        $this->conectar();
+        $base = 'DC=DomainDnsZones,' . config('ldap.connections.default.base_dn');
+        $nos = Container::getDefaultConnection()->query()
+            ->in($base)
+            ->where('objectclass', '=', 'dnsNode')
+            ->select(['name', 'dnsrecord', 'dnstombstoned'])
+            ->paginate(500);
+
+        $ips = [];
+        foreach ($nos as $no) {
+            $nome = mb_strtolower(trim($no['name'][0] ?? ''));
+            if ($nome === '' || $nome === '@' || str_starts_with($nome, '_') || strtoupper($no['dnstombstoned'][0] ?? '') === 'TRUE') {
+                continue;
+            }
+            foreach ($no['dnsrecord'] ?? [] as $registro) {
+                $a = self::registroA((string) $registro);
+                if ($a && (!isset($ips[$nome]) || (string) $a['registrado_em'] > (string) $ips[$nome]['registrado_em'])) {
+                    $ips[$nome] = $a;
+                }
+            }
+        }
+
+        return $ips;
+    }
+
+    /**
+     * Um valor do atributo dnsRecord (MS-DNSP 2.3.2.2), se for um registro A: cabeçalho de 24 bytes
+     * (DataLength, Type, Version, Rank, Flags, Serial, TtlSeconds, Reserved, TimeStamp) e os 4 bytes do IPv4.
+     * TimeStamp: horas desde 1601-01-01 UTC; 0 = registro estático.
+     */
+    private static function registroA(string $registro): ?array
+    {
+        if (strlen($registro) < 28) {
+            return null;
+        }
+        $c = unpack('vtamanho/vtipo/Cversao/Crank/vflags/Vserial/Nttl/Vreservado/Vhoras', $registro);
+        if ($c['tipo'] !== 1 || $c['tamanho'] !== 4) {
+            return null;
+        }
+        $ip = inet_ntop(substr($registro, 24, 4));
+        if (!$ip || str_starts_with($ip, '127.') || str_starts_with($ip, '169.254.')) {
+            return null;
+        }
+        $quando = $c['horas'] > 0
+            ? CarbonImmutable::createFromTimestamp($c['horas'] * 3600 - 11_644_473_600, config('app.timezone'))->format('Y-m-d H:i:s')
+            : null;
+
+        return ['ip' => $ip, 'registrado_em' => $quando];
+    }
+
+    private function conectar(): void
     {
         if (!extension_loaded('ldap')) {
             throw new RuntimeException('a extensão ldap do PHP não está instalada');
@@ -94,6 +151,12 @@ class SambaLdap implements FonteComputadores
             // precisa ser global e antes de conectar para valer no ldaps://
             ldap_set_option(null, LDAP_OPT_X_TLS_REQUIRE_CERT, LDAP_OPT_X_TLS_NEVER);
         }
+    }
+
+    /** Objetos computer do domínio, com os atributos em minúsculas */
+    private function computadores(): array
+    {
+        $this->conectar();
 
         $computadores = Container::getDefaultConnection()->query()
             ->where('objectclass', '=', 'computer')

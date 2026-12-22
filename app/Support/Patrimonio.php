@@ -14,19 +14,21 @@ class Patrimonio
     /** numpat que já aparecem no domínio ou no Fleet (veja sugestoes()) */
     private static ?array $usados = null;
 
-    /** [nome em minúsculas => numpat] da tabela de mapeamento, carregado uma vez por processo */
+    /** ['com' | 'sem' (os do rede) => [nome em minúsculas => numpat]] da tabela de mapeamento, carregado uma vez por processo */
     private static ?array $mapeamento = null;
 
     /**
      * Número de patrimônio (numpat) de um nome de máquina ou texto livre: primeiro a tabela de mapeamento
      * (patrimonio_mapeamentos, cadastrada pelo admin ou pelo sync); se o nome não estiver nela, a regra de extrair().
+     * Com $comRede = false, ignora os mapeamentos que vieram do rede.fflch.usp.br (MAC ou IP da máquina): é o
+     * patrimônio que o próprio nome indica, para saber se o nome está errado (Necessário ação).
      */
-    public static function normalizar(?string $texto): ?int
+    public static function normalizar(?string $texto, bool $comRede = true): ?int
     {
         if ($texto === null) {
             return null;
         }
-        $mapeamento = self::mapeamento();
+        $mapeamento = self::mapeamento($comRede);
         if ($mapeamento) {
             $chave = self::chave($texto);
             if (isset($mapeamento[$chave])) {
@@ -172,10 +174,22 @@ class Patrimonio
         return substr($n, 0, 3) . '.' . substr($n, 3);
     }
 
-    private static function mapeamento(): array
+    /** [nome => numpat] da tabela de mapeamento; sem $comRede, sem os que vieram do rede */
+    private static function mapeamento(bool $comRede = true): array
     {
-        return self::$mapeamento ??= rescue(fn () => Schema::hasTable('patrimonio_mapeamentos')
-            ? PatrimonioMapeamento::whereNotNull('numpat')->pluck('numpat', 'nome')->map(fn ($n) => (int) $n)->all()
-            : [], [], false);
+        if (self::$mapeamento === null) {
+            $linhas = rescue(fn () => Schema::hasTable('patrimonio_mapeamentos')
+                ? PatrimonioMapeamento::whereNotNull('numpat')->get(['nome', 'numpat', 'origem'])->all()
+                : [], [], false);
+            self::$mapeamento = ['com' => [], 'sem' => []];
+            foreach ($linhas as $m) {
+                self::$mapeamento['com'][$m->nome] = (int) $m->numpat;
+                if ($m->origem !== PatrimonioMapeamento::ORIGEM_REDE) {
+                    self::$mapeamento['sem'][$m->nome] = (int) $m->numpat;
+                }
+            }
+        }
+
+        return self::$mapeamento[$comRede ? 'com' : 'sem'];
     }
 }

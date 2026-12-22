@@ -15,6 +15,11 @@ $menu = [
         'url' => config('app.url') . '/computadores/acao',
     ],
     [
+        // nome da máquina x cadastro do MAC no rede.fflch.usp.br
+        'text' => '<i class="fas fa-network-wired"></i> Inconsistências no rede',
+        'url' => config('app.url') . '/computadores/rede',
+    ],
+    [
         'text' => '<i class="fas fa-user-shield"></i> Admin',
         'can' => 'admin',
         'submenu' => [

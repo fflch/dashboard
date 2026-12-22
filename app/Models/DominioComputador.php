@@ -11,12 +11,13 @@ class DominioComputador extends Model
 {
     protected $table = 'dominio_computadores';
 
-    protected $fillable = ['hostname', 'conta', 'numpat', 'patrimonio_situacao', 'patrimonio_computador', 'patrimonio_descricao',
+    protected $fillable = ['hostname', 'conta', 'numpat', 'ip', 'ip_registrado_em', 'patrimonio_situacao', 'patrimonio_computador', 'patrimonio_descricao',
         'patrimonio_codpes', 'patrimonio_responsavel', 'ultimo_login', 'criado_em', 'sistema_operacional', 'desativado', 'dn'];
 
     protected $casts = [
         'ultimo_login' => 'datetime',
         'criado_em' => 'datetime',
+        'ip_registrado_em' => 'datetime',
         'desativado' => 'boolean',
         'patrimonio_computador' => 'boolean',
     ];
@@ -60,6 +61,12 @@ class DominioComputador extends Model
         return $query->where(fn ($q) => $q
             ->whereNull('ultimo_login')
             ->orWhere('ultimo_login', '<=', now()->subMonths($meses)));
+    }
+
+    /** Patrimônio do próprio nome (conta ou cn), sem o que veio do rede: o que diz se o nome está errado */
+    public function getNumpatNomeAttribute(): ?int
+    {
+        return Patrimonio::normalizar($this->conta, false) ?? Patrimonio::normalizar($this->hostname, false);
     }
 
     public function getPatrimonioAttribute(): ?string

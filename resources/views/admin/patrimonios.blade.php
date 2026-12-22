@@ -16,6 +16,9 @@
     6 dígitos no patrimônio (replicado): se só um dos dois existe, ou só um é computador ativo, ele entra aqui;
     se não der para resolver, o nome fica sem patrimônio para você completar (e só é testado de novo depois de 30 dias).
     O que você grava aqui nunca é mudado pela sincronização.
+    Os de origem <strong>rede</strong> vêm do <a href="{{ config('dashboard.rede_url') }}" target="_blank" rel="noopener">rede</a>: o nome não tem
+    patrimônio ativo, mas o MAC (ou o IP) da máquina está cadastrado lá com um computador ativo. São refeitos a cada
+    sincronização (somem quando deixam de se confirmar); para fixar outro patrimônio, grave o nome aqui (manual vale mais).
 </p>
 
 <form method="POST" action="{{ route('admin.patrimonios.store') }}" class="filtros form-inline mb-3">
@@ -68,6 +71,8 @@
                 <td class="text-nowrap">
                     @if ($m->origem === 'manual')
                         manual @if ($m->codpes)<span class="sub">por {{ $m->codpes }}</span>@endif
+                    @elseif ($m->origem === \App\Models\PatrimonioMapeamento::ORIGEM_REDE)
+                        <i class="fas fa-network-wired text-info"></i> rede
                     @else
                         automático
                     @endif

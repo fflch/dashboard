@@ -46,6 +46,7 @@ class MaquinasParaCorrigir
     {
         $maquinas = self::maquinas();
         self::anexarRedes($maquinas);
+        self::anexarPatrimonioDoRede($maquinas);
         self::anexarUsuarios($maquinas);
 
         $ordem = array_flip(array_keys(self::GRUPOS));
@@ -83,7 +84,8 @@ class MaquinasParaCorrigir
         $hosts = [];
         if (Schema::hasTable('fleet_hosts')) {
             foreach (FleetHost::all() as $h) {
-                $hosts[$h->host_id] = (object) ['host_id' => $h->host_id, 'nome' => $h->nome, 'numpat' => $h->numpat, 'host' => $h];
+                // o patrimônio do próprio nome: o guardado em numpat pode ter vindo do rede (MAC), e o nome continua errado
+                $hosts[$h->host_id] = (object) ['host_id' => $h->host_id, 'nome' => $h->nome, 'numpat' => Patrimonio::normalizar($h->nome, false), 'host' => $h];
             }
         }
         $vistos = array_flip(array_map(fn ($h) => mb_strtolower($h->nome), $hosts));
@@ -93,7 +95,7 @@ class MaquinasParaCorrigir
                 continue;
             }
             $vistos[mb_strtolower($r->host_name)] = true;
-            $hosts[$r->host_id] = (object) ['host_id' => $r->host_id, 'nome' => $r->host_name, 'numpat' => $r->numpat, 'host' => null];
+            $hosts[$r->host_id] = (object) ['host_id' => $r->host_id, 'nome' => $r->host_name, 'numpat' => Patrimonio::normalizar($r->host_name, false), 'host' => null];
         }
 
         $maquinas = collect();
@@ -125,7 +127,7 @@ class MaquinasParaCorrigir
         // Mesma máquina (patrimônio ativo) com mais de uma conta no domínio: fica a que está no Fleet ou, se
         // nenhuma estiver, a de login mais recente; as outras são repetidas
         $repetidas = [];
-        $grupos = $dominio->filter(fn ($d) => $valido($d->numpat) && !$d->controlador)->groupBy('numpat')->filter(fn ($g) => $g->count() > 1);
+        $grupos = $dominio->filter(fn ($d) => $valido($d->numpat_nome) && !$d->controlador)->groupBy(fn ($d) => $d->numpat_nome)->filter(fn ($g) => $g->count() > 1);
         foreach ($grupos as $doPatrimonio) {
             $principal = $doPatrimonio->sortByDesc(fn ($d) => [isset($noFleet[$d->id]), (string) $d->ultimo_login, (string) $d->criado_em])->first();
             foreach ($doPatrimonio as $d) {
@@ -134,7 +136,7 @@ class MaquinasParaCorrigir
                 }
             }
         }
-        $responsaveis = Computador::whereIn('numpat', $dominio->whereIn('id', array_keys($repetidas))->pluck('numpat'))->get()->keyBy('numpat');
+        $responsaveis = Computador::whereIn('numpat', $dominio->whereIn('id', array_keys($repetidas))->map(fn ($d) => $d->numpat_nome))->get()->keyBy('numpat');
 
         foreach ($dominio as $d) {
             if (isset($repetidas[$d->id])) {
@@ -142,11 +144,11 @@ class MaquinasParaCorrigir
                     'nome' => $d->hostname,
                     'fleet' => null,
                     'dominio' => $d,
-                    'numpat' => $d->numpat,
+                    'numpat' => $d->numpat_nome,
                     'outra' => $repetidas[$d->id],
                     // a conta que fica também não está no Fleet: a máquina vai para "Com login no domínio, mas fora do Fleet"
                     'outra_sem_fleet' => !isset($noFleet[$repetidas[$d->id]->id]),
-                    'computador' => $responsaveis[$d->numpat] ?? null,
+                    'computador' => $responsaveis[$d->numpat_nome] ?? null,
                     'redes' => [],
                     'usuarios' => [],
                     'ultimo' => null,
@@ -154,14 +156,14 @@ class MaquinasParaCorrigir
                 ]);
                 continue;
             }
-            if (isset($noFleet[$d->id]) || $d->controlador || $valido($d->numpat)) {
+            if (isset($noFleet[$d->id]) || $d->controlador || $valido($d->numpat_nome)) {
                 continue;
             }
             $maquinas->push((object) [
                 'nome' => $d->hostname,
                 'fleet' => null,
                 'dominio' => $d,
-                'numpat' => $d->numpat,
+                'numpat' => $d->numpat_nome,
                 'redes' => [],
                 'usuarios' => [],
                 'ultimo' => null,
@@ -170,6 +172,27 @@ class MaquinasParaCorrigir
         }
 
         return $maquinas;
+    }
+
+    /**
+     * O que o rede.fflch.usp.br diz de cada máquina (PatrimonioNaRede): $m->rede = null ou o objeto de lá, com
+     * numpat_rede (o patrimônio, se o MAC ou o IP estiver lá com um só computador ativo), achados e situacao.
+     * Também traz o computador desse patrimônio ($m->computador_rede) e, para as só do domínio, o IP do DNS.
+     */
+    private static function anexarPatrimonioDoRede(Collection $maquinas): void
+    {
+        $doRede = rescue(fn () => PatrimonioNaRede::maquinas(), collect(), false);
+        $porHost = $doRede->filter(fn ($r) => $r->fleet)->keyBy(fn ($r) => $r->fleet->host_id);
+        $porDominio = $doRede->filter(fn ($r) => !$r->fleet && $r->dominio)->keyBy(fn ($r) => $r->dominio->id);
+        $computadores = Computador::whereIn('numpat', $doRede->pluck('numpat_rede')->filter()->unique())->get()->keyBy('numpat');
+
+        foreach ($maquinas as $m) {
+            $m->rede = $m->fleet ? ($porHost[$m->fleet->host_id] ?? null) : ($m->dominio ? ($porDominio[$m->dominio->id] ?? null) : null);
+            $m->computador_rede = $m->rede?->numpat_rede ? ($computadores[$m->rede->numpat_rede] ?? null) : null;
+            if (!$m->fleet && $m->dominio?->ip && !$m->redes) {
+                $m->redes = [['ip' => $m->dominio->ip, 'mac' => null, 'dns' => true]];
+            }
+        }
     }
 
     /** IPs e MACs das máquinas do Fleet: do report de rede (todas as placas) ou, se faltar, os do host */

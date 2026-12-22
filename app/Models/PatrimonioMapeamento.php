@@ -10,6 +10,12 @@ class PatrimonioMapeamento extends Model
 {
     protected $table = 'patrimonio_mapeamentos';
 
+    /**
+     * Descoberto pelo sync no rede.fflch.usp.br: o MAC (ou o IP) da máquina está cadastrado lá com um computador
+     * ativo e o nome dela não tem um. Refeito a cada sync; nunca passa por cima do manual nem do automático resolvido.
+     */
+    public const ORIGEM_REDE = 'rede';
+
     protected $fillable = ['nome', 'numpat', 'origem', 'observacao', 'codpes', 'verificado_em'];
 
     protected $casts = ['verificado_em' => 'datetime'];

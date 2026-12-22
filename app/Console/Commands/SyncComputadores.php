@@ -24,7 +24,7 @@ class SyncComputadores extends Command
 {
     protected $signature = 'computadores:sync';
 
-    protected $description = 'Copia do replicado os computadores e notebooks ativos do patrimônio, junta os dados de samba e withsecure, copia as máquinas do domínio e guarda os resultados dos reports do Fleet';
+    protected $description = 'Copia do replicado os computadores e notebooks ativos do patrimônio, junta os dados de samba e withsecure, copia as máquinas do domínio, guarda os resultados dos reports do Fleet e cruza os MACs com o rede.fflch.usp.br';
 
     public function handle(Fleet $fleet): int
     {
@@ -34,6 +34,8 @@ class SyncComputadores extends Command
         // Independe do replicado: roda antes para não ser pulado se ele falhar
         $this->sincronizarFleet($fleet);
         $this->sincronizarFleetHosts($fleet);
+        // MAC/IP das máquinas -> patrimônio cadastrado no rede: antes dos logins e do domínio, que já usam o resultado
+        $this->call('rede:sync');
         try {
             if ($n = Login::corrigirPatrimonios()) {
                 $this->info("Histórico de logins: patrimônio corrigido em {$n} logins.");
@@ -348,6 +350,9 @@ class SyncComputadores extends Command
 
         $agora = now();
         $linhas = array_map(fn ($m) => $m + ['created_at' => $agora, 'updated_at' => $agora], $maquinas);
+        if (Schema::hasColumn('dominio_computadores', 'ip')) {
+            $linhas = $this->ipsDoDns($linhas);
+        }
         if (Schema::hasColumn('dominio_computadores', 'patrimonio_situacao')) {
             $linhas = $this->patrimonioForaDosAtivos($linhas);
         }
@@ -361,6 +366,33 @@ class SyncComputadores extends Command
     }
 
     /**
+     * IP que cada máquina registrou no DNS do domínio (para cruzar com o rede). Se a zona não puder ser lida,
+     * fica o IP do último sync.
+     */
+    private function ipsDoDns(array $linhas): array
+    {
+        try {
+            $dns = app(SambaLdap::class)->dns();
+        } catch (Throwable $e) {
+            $this->warn("Domínio: IPs do DNS ignorados: {$e->getMessage()}");
+            $anteriores = DominioComputador::get(['hostname', 'ip', 'ip_registrado_em'])->keyBy(fn ($d) => mb_strtolower($d->hostname));
+            $dns = $anteriores->map(fn ($d) => ['ip' => $d->ip, 'registrado_em' => $d->ip_registrado_em?->format('Y-m-d H:i:s')])->all();
+        }
+
+        $com = 0;
+        foreach ($linhas as &$linha) {
+            $registro = $dns[mb_strtolower($linha['hostname'])] ?? $dns[mb_strtolower($linha['conta'])] ?? null;
+            $linha['ip'] = $registro['ip'] ?? null;
+            $linha['ip_registrado_em'] = $registro['registrado_em'] ?? null;
+            $com += $linha['ip'] ? 1 : 0;
+        }
+        unset($linha);
+        $this->info("Domínio: {$com} máquinas com IP no DNS.");
+
+        return $linhas;
+    }
+
+    /**
      * Para as máquinas do domínio com um patrimônio que não está entre os computadores ativos, o que o
      * patrimônio (replicado) diz desse número: situação, se é computador, marca/modelo e responsável.
      * Se o replicado não responder, essas colunas ficam vazias.
@@ -370,7 +402,9 @@ class SyncComputadores extends Command
         $vazio = ['patrimonio_situacao' => null, 'patrimonio_computador' => null, 'patrimonio_descricao' => null,
             'patrimonio_codpes' => null, 'patrimonio_responsavel' => null];
         $ativos = array_flip(Computador::pluck('numpat')->all());
-        $numpats = array_values(array_unique(array_filter(array_column($linhas, 'numpat'), fn ($n) => $n && !isset($ativos[$n]))));
+        // o patrimônio do próprio nome, sem o que veio do rede: é o que a página Necessário ação explica
+        $doNome = fn ($l) => Patrimonio::normalizar($l['conta'], false) ?? Patrimonio::normalizar($l['hostname'], false);
+        $numpats = array_values(array_unique(array_filter(array_map($doNome, $linhas), fn ($n) => $n && !isset($ativos[$n]))));
 
         $achados = [];
         try {
@@ -389,7 +423,8 @@ class SyncComputadores extends Command
 
         $itens = array_merge(Computador::ITENS_COMPUTADOR, Computador::ITENS_NOTEBOOK);
         foreach ($linhas as &$linha) {
-            $l = $linha['numpat'] ? ($achados[$linha['numpat']] ?? null) : null;
+            $numpat = $doNome($linha);
+            $l = $numpat ? ($achados[$numpat] ?? null) : null;
             $linha += $l ? [
                 'patrimonio_situacao' => self::texto($l['stabem']),
                 'patrimonio_computador' => in_array((int) $l['coditmmat'], $itens),

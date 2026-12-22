@@ -13,6 +13,7 @@ Computadores e notebooks ativos do patrimônio, cruzados com outras fontes:
 | Replicado (`BEMPATRIMONIADO`, `PESSOA`, `LOCALIZAPESSOA`) | patrimônio, tipo, responsável, vínculo, data de aquisição, marca/modelo |
 | Samba (LDAP, só leitura) | último login da máquina no domínio da FFLCH e sistema operacional |
 | WithSecure (`withsecure.csv`) | antivírus instalado e versão |
+| Rede (`rede.fflch.usp.br`, API, só leitura) | MAC de cada equipamento com o patrimônio cadastrado, IP reservado e rede |
 | Fleet (API, só leitura) | hosts cadastrados (IP, MAC, CPU, memória, disco, sistema) e resultados dos reports do osquery: logins em cada máquina (aba *Usado por outros*), IP, MAC, hardware, programas instalados |
 
 Escolha o vínculo no topo da página (o padrão é **Funcionários**), ou **Todos** para ver os equipamentos de todos os vínculos juntos; o título da página mostra o vínculo escolhido. O vínculo é o do responsável no `LOCALIZAPESSOA` da unidade: **Docentes** e **Funcionários** ativos, **Aposentados** (docentes e servidores) e **Outros** (sem vínculo ativo nem aposentadoria na FFLCH, ex.: docentes de outras unidades). Quem tem mais de um fica com o primeiro dessa ordem.
@@ -25,7 +26,18 @@ Pessoas falecidas (`COMPLPESSOA.dtaflc`) nunca aparecem: nem na lista de pessoas
 - **Lista:** todos os equipamentos, em quatro tabelas pelos logins do Fleet: **usados pelo responsável**, **usados por outras pessoas** (com a pessoa que mais entrou, sem contar o responsável), **usados com contas genéricas** (com a conta mais usada) (mais de 25% dos logins, como na aba *Usado por outros*; uma máquina pode estar nas duas), **com login no domínio, sem login no Fleet** (em uso, mas provavelmente sem o Fleet instalado) e **sem login no domínio nem no Fleet**. Todas com as piores máquinas primeiro, pelo indicador de qualidade (sem nota nenhuma no fim; empate: a mais antiga primeiro). Clicar numa máquina abre o resumo do indicador. A subaba **No domínio, fora do patrimônio** mostra as máquinas do domínio samba que não identificamos entre os computadores ativos do patrimônio (sem patrimônio no nome, ou com um baixado/transferido/de outro tipo de bem), com o filtro **sem login há X meses ou mais** (inclui as que nunca logaram): candidatas a serem apagadas do domínio. Essa lista não depende do vínculo.
 - **Usado por outros:** equipamentos em que mais de 25% dos logins (report *todos logins* do Fleet; o limite é ajustável) não são do responsável no patrimônio. O filtro **Quem entrou** separa o tipo de acesso: **funcionários**, **docentes**, **estagiários**, **outros vínculos** (alunos, pós-doutorandos etc.) e **contas genéricas**. A conta do domínio de uma pessoa é o número USP (`SMBDOMAIN\5385361` → codpes `5385361`), e o vínculo dela vem do replicado; as demais contas (ex.: `SMBDOMAIN\ti`) são genéricas. O mesmo login repetido pelo Windows conta uma vez. Mostra quem mais entrou em cada máquina, com o vínculo.
 - **Sem computador:** docentes ou funcionários ativos sem nenhum equipamento no nome, com os computadores em que entraram (logins do Fleet) e o responsável por eles.
-- **Necessário ação** (menu do topo, `/computadores/acao`): máquinas cujo nome não é um patrimônio ativo. As do Fleet estão no domínio com o nome errado e precisam ser renomeadas na própria máquina: mostra hostname, IP, quem entrou nela (histórico de logins, com nome e vínculo), modelo e número de série. O MAC só aparece para admin. As que estão só no domínio samba (não aparecem no Fleet) são candidatas a sair do domínio. Quando o número do nome não existe no patrimônio, a máquina é marcada como **digitado errado**, com os prováveis patrimônios certos: o mesmo número com dois dígitos vizinhos trocados (049831 → 049381) ou com o outro prefixo (008 ↔ 200), que sejam computadores ativos; os que ainda não estão no domínio nem no Fleet vêm primeiro. É só uma sugestão: confira a plaqueta antes de renomear. Quando a mesma máquina (patrimônio ativo) tem mais de uma conta no domínio, fica a que está no Fleet ou, se nenhuma estiver, a de login mais recente; as outras aparecem como **conta repetida**, candidatas a sair do domínio. Ordem: usadas por pessoas, só com contas genéricas, no Fleet sem login, contas repetidas, só no domínio com patrimônio conhecido (baixado ou que não é computador, com link para o Mercúrio e o responsável) e só no domínio sem patrimônio válido no nome. O controlador do domínio (OU *Domain Controllers*) não aparece. Não depende do vínculo. Abaixo, a seção **Com login no domínio, mas fora do Fleet**: computadores ativos do patrimônio (de todos os vínculos) que logaram no domínio e não aparecem no Fleet, do login mais recente para o mais antigo, com filtro de 1, 3, 6 ou 12 meses. Estão em uso, mas sem o Fleet: investigar e instalar. Essa seção não entra no número do título.
+- **Necessário ação** (menu do topo, `/computadores/acao`): máquinas cujo nome não é um patrimônio ativo. As do Fleet estão no domínio com o nome errado e precisam ser renomeadas na própria máquina: mostra hostname, IP, quem entrou nela (histórico de logins, com nome e vínculo), modelo e número de série. O MAC só aparece para admin. As que estão só no domínio samba (não aparecem no Fleet) são candidatas a sair do domínio. Quando o número do nome não existe no patrimônio, a máquina é marcada como **digitado errado**, com os prováveis patrimônios certos: o mesmo número com dois dígitos vizinhos trocados (049831 → 049381) ou com o outro prefixo (008 ↔ 200), que sejam computadores ativos; os que ainda não estão no domínio nem no Fleet vêm primeiro. É só uma sugestão: confira a plaqueta antes de renomear. Quando a mesma máquina (patrimônio ativo) tem mais de uma conta no domínio, fica a que está no Fleet ou, se nenhuma estiver, a de login mais recente; as outras aparecem como **conta repetida**, candidatas a sair do domínio. Ordem: usadas por pessoas, só com contas genéricas, no Fleet sem login, contas repetidas, só no domínio com patrimônio conhecido (baixado ou que não é computador, com link para o Mercúrio e o responsável) e só no domínio sem patrimônio válido no nome. O controlador do domínio (OU *Domain Controllers*) não aparece. Não depende do vínculo. Quando o MAC da máquina (ou o IP) está cadastrado no rede com um computador ativo, a linha mostra esse **patrimônio no rede** e a ação passa a ser renomear para ele (veja *Patrimônio pelo rede*). Abaixo, a seção **Com login no domínio, mas fora do Fleet**: computadores ativos do patrimônio (de todos os vínculos) que logaram no domínio e não aparecem no Fleet, do login mais recente para o mais antigo, com filtro de 1, 3, 6 ou 12 meses. Estão em uso, mas sem o Fleet: investigar e instalar. Essa seção não entra no número do título.
+
+- **Inconsistências no rede** (menu do topo, `/computadores/rede`): máquinas cujo MAC (ou IP) está no rede, mas o patrimônio do nome e o do rede não batem: **nome com um patrimônio, rede com outro** (mostra se o modelo do Fleet confere com o de cada patrimônio, para ajudar a decidir), **nome com patrimônio ativo e rede sem patrimônio de computador ativo** (cadastrar no rede), **rede com mais de um patrimônio ativo para a máquina** e **nem o nome nem o rede com patrimônio ativo**. A plaqueta decide qual está certo. O MAC só aparece para admin. Não depende do vínculo.
+
+#### Patrimônio pelo rede
+
+O `rede:sync` (roda dentro do `computadores:sync`) copia a API `/api/equipamentos` do rede para a tabela `rede_equipamentos` e cruza com as máquinas:
+
+1. pelo MAC: o principal do host no Fleet e os do report de rede (`FLEET_REPORT_REDE`);
+2. se nenhum MAC estiver no rede, pelo IP: o do Fleet ou, para as máquinas que estão só no domínio, o IP que a máquina registrou no DNS do samba (registros A da zona em `DC=DomainDnsZones`; o LDAP não tem MAC). Registro no DNS com mais de 180 dias não vale.
+
+Se o nome da máquina não tem patrimônio ativo (ex.: `DESKTOP-A4093RS`) e o rede tem um só computador ativo para ela, o nome entra no mapeamento de patrimônios com origem **rede**: a partir daí, Fleet, domínio, antivírus, listas e histórico de logins (inclusive `/admin/logins`) mostram esse patrimônio. Só **Necessário ação** continua mostrando a máquina, porque o nome ainda precisa ser corrigido. Os mapeamentos do rede são refeitos a cada sync (somem quando deixam de se confirmar), nunca passam por cima dos gravados pelo admin e ignoram nomes repetidos em máquinas diferentes (ex.: dois `localhost`). Quando o nome já tem um patrimônio ativo, o rede nunca o troca: se discordar, a máquina vai para **Inconsistências no rede**.
 
 #### Indicador de qualidade
 
@@ -103,8 +115,9 @@ O comando:
 1. busca no replicado os computadores e notebooks ativos e os docentes e funcionários ativos da unidade;
 2. junta os dados do samba e do WithSecure;
 3. grava tudo nas tabelas `computadores` e `pessoas`, e apaga os equipamentos que deixaram de estar ativos;
-4. copia os resultados dos reports do Fleet para a tabela `fleet_resultados` e os hosts cadastrados para `fleet_hosts` (esses passos rodam mesmo se o replicado falhar).
-5. busca no replicado (`LOCALIZAPESSOA` de qualquer unidade e `PESSOA`) o nome e o vínculo de cada número USP que aparece nos logins (report atual e histórico), e grava na tabela `contas_login`. O tipo segue esta ordem: docente ativo, servidor ativo (funcionário), estagiário; senão *outro vínculo* (ex.: Aluno de Graduação) ou *sem vínculo ativo*.
+4. roda o `rede:sync` (veja *Patrimônio pelo rede*; sem `REDE_CONSUMER_DEPLOY_KEY` no `.env`, é pulado);
+5. copia os resultados dos reports do Fleet para a tabela `fleet_resultados` e os hosts cadastrados para `fleet_hosts` (esses passos rodam mesmo se o replicado falhar).
+6. busca no replicado (`LOCALIZAPESSOA` de qualquer unidade e `PESSOA`) o nome e o vínculo de cada número USP que aparece nos logins (report atual e histórico), e grava na tabela `contas_login`. O tipo segue esta ordem: docente ativo, servidor ativo (funcionário), estagiário; senão *outro vínculo* (ex.: Aluno de Graduação) ou *sem vínculo ativo*.
 
 Ele roda sozinho **a cada 15 minutos** (veja `routes/console.php`). Em desenvolvimento, quem dispara o agendamento é o container `scheduler` (`php artisan schedule:work`). Em produção, use o mesmo container ou uma entrada no cron:
 
@@ -113,6 +126,16 @@ Ele roda sozinho **a cada 15 minutos** (veja `routes/console.php`). Em desenvolv
 ```
 
 Se o replicado não responder, o comando para sem alterar nada. Se uma das fontes (samba ou CSV) falhar, as colunas dela ficam como estavam no último sync.
+
+### Rede
+
+Preencha `REDE_URL` e `REDE_CONSUMER_DEPLOY_KEY` (a `CONSUMER_DEPLOY_KEY` do rede) no `.env`. Para rodar só esta parte:
+
+```bash
+docker exec -it dashboard php artisan rede:sync
+```
+
+Se o rede não responder, ficam a cópia e os mapeamentos anteriores. O comando sempre termina com sucesso.
 
 ### Samba (LDAP)
 

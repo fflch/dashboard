@@ -7,8 +7,10 @@ use App\Models\ContaLogin;
 use App\Models\DominioComputador;
 use App\Models\FleetResultado;
 use App\Models\Pessoa;
+use App\Models\RedeEquipamento;
 use App\Support\LoginsFleet;
 use App\Support\MaquinasParaCorrigir;
+use App\Support\PatrimonioNaRede;
 use App\Support\QualidadeMaquina;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -368,6 +370,44 @@ class ComputadorController extends Controller
             'busca' => $busca,
             'fleetAtualizadoEm' => rescue(fn () => \App\Models\FleetHost::max('updated_at'), null, false),
             'dominioAtualizadoEm' => DominioComputador::max('updated_at'),
+        ]);
+    }
+
+    /**
+     * Inconsistências entre o nome das máquinas e o cadastro do rede.fflch.usp.br (MAC -> patrimônio): nome com
+     * um patrimônio e rede com outro, rede sem patrimônio válido etc. Não depende do vínculo.
+     */
+    public function rede(Request $request)
+    {
+        $busca = trim((string) $request->input('busca'));
+        $verMac = (bool) $request->user()?->can('admin');
+
+        $todas = PatrimonioNaRede::maquinas();
+        $ordem = array_flip(array_keys(PatrimonioNaRede::SITUACOES));
+        $maquinas = $todas->filter(fn ($m) => isset($ordem[$m->situacao]))
+            ->sortBy(fn ($m) => [$ordem[$m->situacao], mb_strtolower($m->nome)])
+            ->values();
+
+        $numpats = $maquinas->flatMap(fn ($m) => array_merge([$m->numpat_nome], array_column($m->achados, 'numpat')))->filter()->unique();
+        $computadores = Computador::whereIn('numpat', $numpats)->get()->keyBy('numpat');
+
+        if ($busca !== '') {
+            $tem = fn ($texto) => $texto !== null && mb_stripos((string) $texto, $busca) !== false;
+            $numero = ltrim(preg_replace('/\D/', '', $busca), '0');
+            $maquinas = $maquinas->filter(fn ($m) => collect($m->nomes)->contains($tem)
+                || ($numero !== '' && collect(array_merge([$m->numpat_nome], array_column($m->achados, 'numpat')))->filter()->contains(fn ($n) => str_contains((string) $n, $numero)))
+                || collect($m->achados)->contains(fn ($a) => $tem($a['ip']) || $tem($a['patrimonio']) || $tem($a['rede']) || ($verMac && $tem($a['mac'])))
+                || $computadores->only(array_filter(array_merge([$m->numpat_nome], array_column($m->achados, 'numpat'))))->contains(fn ($c) => $tem($c->responsavel)))
+                ->values();
+        }
+
+        return view('computadores.rede', [
+            'maquinas' => $maquinas,
+            'computadores' => $computadores,
+            'resolvidas' => $todas->where('situacao', 'resolvido')->count(),
+            'busca' => $busca,
+            'redeAtualizadoEm' => rescue(fn () => RedeEquipamento::max('updated_at'), null, false),
+            'redeTotal' => rescue(fn () => RedeEquipamento::count(), 0, false),
         ]);
     }
 

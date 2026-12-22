@@ -24,6 +24,8 @@
     com o patrimônio da plaqueta. As que estão <strong>só no domínio</strong> (samba) não aparecem no Fleet:
     são candidatas a sair do domínio. Primeiro as usadas por pessoas, depois as só com contas genéricas.
     O controlador do domínio não aparece. Vale para todos os vínculos.
+    Quando o MAC da máquina (ou o IP) está cadastrado no <strong>rede</strong> com um computador ativo, a linha mostra
+    esse patrimônio: o resto do dashboard já usa ele para a máquina, mas o nome continua errado e precisa ser corrigido.
     @if ($fleetAtualizadoEm)
         Fleet lido em {{ \Illuminate\Support\Carbon::parse($fleetAtualizadoEm)->format('d/m/Y H:i') }}.
     @endif
@@ -103,10 +105,21 @@
                     @if ($host && ($host->fabricante || $host->modelo))
                         <span class="sub">{{ trim($host->fabricante . ' ' . $host->modelo) }}@if ($host->serial) · série {{ $host->serial }}@endif</span>
                     @endif
+                    @if ($m->rede?->numpat_rede)
+                        <div class="mt-1 rede-patrimonio">
+                            <span class="badge badge-success" title="Patrimônio cadastrado no rede.fflch.usp.br para o MAC/IP desta máquina">patrimônio no rede</span>
+                            @include('computadores._rede_achado', [
+                                'r' => (object) ['achados' => array_values(array_filter($m->rede->achados, fn ($a) => $a['numpat'] === $m->rede->numpat_rede))],
+                                'computadores' => $m->computador_rede ? [$m->rede->numpat_rede => $m->computador_rede] : [],
+                            ])
+                        </div>
+                    @elseif ($m->rede)
+                        <span class="sub"><a href="{{ route('computadores.rede') }}">no rede, mas sem um patrimônio de computador ativo</a></span>
+                    @endif
                 </td>
                 <td class="rede">
                     @forelse ($m->redes as $r)
-                        <div>{{ $r['ip'] ?? '—' }}</div>
+                        <div>{{ $r['ip'] ?? '—' }}@if ($r['dns'] ?? false) <small class="text-muted" title="IP registrado no DNS do domínio">(DNS)</small>@endif</div>
                     @empty
                         <span class="text-muted">—</span>
                     @endforelse
@@ -177,7 +190,13 @@
                 <td class="small">
                     @php($digitadoErrado = $m->numpat && $m->dominio && !$m->dominio->patrimonio_conhecido && array_key_exists('patrimonio_situacao', $m->dominio->getAttributes()))
                     @php($provavel = $digitadoErrado ? (\App\Support\Patrimonio::sugestoes($m->numpat)[0] ?? null) : null)
-                    @if ($m->fleet && $provavel && !$provavel['em_uso'])
+                    @php($doRede = $m->rede?->numpat_rede ? str_replace('.', '-', \App\Support\Patrimonio::formatar($m->rede->numpat_rede)) : null)
+                    @if ($m->fleet && $doRede)
+                        Renomear para <strong class="patrimonio">{{ $doRede }}</strong>, o patrimônio cadastrado no rede
+                        <span class="sub">conferir a plaqueta antes de renomear</span>
+                    @elseif ($doRede && $m->grupo !== 'repetida')
+                        Se ainda estiver em uso, renomear para <strong class="patrimonio">{{ $doRede }}</strong> (o IP no DNS é desse patrimônio no rede); senão, tirar do domínio
+                    @elseif ($m->fleet && $provavel && !$provavel['em_uso'])
                         Corrigir o nome: provavelmente {{ str_replace('.', '-', \App\Support\Patrimonio::formatar($provavel['numpat'])) }}
                         <span class="sub">conferir a plaqueta antes de renomear</span>
                     @elseif ($m->fleet && $digitadoErrado)

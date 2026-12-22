@@ -32,5 +32,15 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- os testes nunca acessam os serviços reais (Fleet, LDAP, replicado, rede) -->
+        <env name="FLEET_URL" value="" force="true"/>
+        <env name="FLEET_TOKEN" value="" force="true"/>
+        <env name="LDAP_HOSTS" value="" force="true"/>
+        <env name="LDAP_PASSWORD" value="" force="true"/>
+        <env name="REPLICADO_HOST" value="127.0.0.1" force="true"/>
+        <env name="REPLICADO_PORT" value="1" force="true"/>
+        <env name="REPLICADO_PASSWORD" value="" force="true"/>
+        <env name="REDE_URL" value="" force="true"/>
+        <env name="REDE_CONSUMER_DEPLOY_KEY" value="" force="true"/>
     </php>
 </phpunit>
