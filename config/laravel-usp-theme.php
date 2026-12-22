@@ -7,17 +7,17 @@ $menu = [
     ],
     [
         'text' => '<i class="fas fa-desktop"></i> Computadores',
-        'url' => config('app.url') . '/computadores',
-    ],
-    [
-        // não depende do vínculo, por isso fica fora das abas de Computadores
-        'text' => '<i class="fas fa-tools"></i> Necessário ação',
-        'url' => config('app.url') . '/computadores/acao',
-    ],
-    [
-        // nome da máquina x cadastro do MAC no rede.fflch.usp.br
-        'text' => '<i class="fas fa-network-wired"></i> Inconsistências no rede',
-        'url' => config('app.url') . '/computadores/rede',
+        'submenu' => [
+            [
+                'text' => '<i class="fas fa-desktop"></i> Computadores',
+                'url' => config('app.url') . '/computadores',
+            ],
+            [
+                // não depende do vínculo; inclui as inconsistências no rede
+                'text' => '<i class="fas fa-tools"></i> Necessário ação',
+                'url' => config('app.url') . '/computadores/acao',
+            ],
+        ],
     ],
     [
         'text' => '<i class="fas fa-user-shield"></i> Admin',

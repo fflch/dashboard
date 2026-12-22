@@ -118,18 +118,22 @@ class PatrimonioNaRedeTest extends TestCase
             ->assertSee('008-048587');
     }
 
-    public function test_pagina_de_inconsistencias(): void
+    public function test_inconsistencias_ficam_em_necessario_acao(): void
     {
         $this->cenario();
 
-        $this->get('/computadores/rede')->assertOk()
-            ->assertSee('Inconsistências no rede')
-            ->assertSee('200-097848')
-            ->assertSee('008.044450')
-            ->assertSee('modelo confere com o do Fleet')
-            ->assertSee('sem patrimônio no rede')
-            ->assertDontSee('DESKTOP-A4093RS') // resolvido não é inconsistência
-            ->assertDontSee('74:5D:22:5C:E3:B0'); // MAC só para admin
+        $html = $this->get('/computadores/acao')->assertOk()->assertSee('Inconsistências no rede')->getContent();
+        $secao = substr($html, strpos($html, 'id="rede"'));
+        $this->assertStringContainsString('200-097848', $secao);
+        $this->assertStringContainsString('008.044450', $secao);
+        $this->assertStringContainsString('modelo confere com o do Fleet', $secao);
+        $this->assertStringContainsString('sem patrimônio no rede', $secao);
+        $this->assertStringNotContainsString('74:5D:22:5C:E3:B0', $html); // MAC só para admin
+
+        // resolvido não é inconsistência: aparece só na tabela de cima
+        $this->assertStringNotContainsString('DESKTOP-A4093RS', substr($secao, 0, strpos($secao, 'id="sem-fleet"')));
+
+        $this->get('/computadores/rede?busca=x')->assertRedirect('/computadores/acao?busca=x#rede');
     }
 
     public function test_sync_copia_o_rede_e_grava_os_mapeamentos(): void

@@ -74,10 +74,29 @@ class ComputadorController extends Controller
         ]);
     }
 
+    /** Seções da lista do gestor, na ordem da página: [título, ícone] */
+    public const DECISOES = [
+        'trocar' => ['Candidatos a troca', 'fa-sync-alt text-warning'],
+        'urgente' => ['Troca urgente', 'fa-exclamation-circle text-danger'],
+        'transferir' => ['Usados por quem não é o responsável', 'fa-people-arrows uso-texto-laranja'],
+        'fora' => ['Usados fora da rede da FFLCH', 'fa-suitcase text-info'],
+        'localizar' => ['Localizar', 'fa-search-location text-warning'],
+        'baixa' => ['Sugestão de baixa patrimonial', 'fa-archive text-secondary'],
+        'adequado' => ['Em uso e em bom estado', 'fa-check-circle text-success'],
+    ];
+
+    /** Sem uso, sem antivírus e com menos anos que isso: novo demais para sugerir baixa (localizar antes) */
+    private const IDADE_BAIXA = 8;
+
+    /** Sistemas antigos demais (anteriores ao Windows 10): sem atualização e sem como acompanhar a máquina */
+    private const SO_MUITO_ANTIGO = ['Windows XP', 'Windows Vista', 'Windows 7', 'Windows 8'];
+
     /**
-     * Lista em cinco tabelas, pelos logins: usados pelo responsável, usados por outras pessoas, usados com contas
-     * genéricas (logins do Fleet), só com login no domínio (samba) e sem login em nenhum dos dois. Todas com as
-     * piores máquinas primeiro, pelo indicador de qualidade.
+     * Lista para o gestor decidir o que fazer com cada equipamento, sem termos técnicos. Cada um entra em uma
+     * decisão (veja DECISOES): troca urgente (em uso com sistema muito antigo), candidato a troca (em uso, estado
+     * ruim), fora da rede (sem uso registrado, mas com antivírus: está ligado em outro lugar), localizar (sem uso
+     * nem antivírus, mas recente), baixa patrimonial (sem uso nem antivírus, e antigo) ou adequado. "Usados por quem não é o responsável" é à parte: pode repetir equipamentos das outras.
+     * Uso = login de alguém (Fleet) ou da máquina na rede da FFLCH (domínio), o mais recente dos dois.
      */
     public function lista(Request $request)
     {
@@ -88,34 +107,49 @@ class ComputadorController extends Controller
             ->orderBy('numpat')
             ->get();
         $this->anexarUso($computadores, $filtros);
+        $this->anexarQuemMaisEntrou($computadores, $filtros);
 
         // Indicador de qualidade (hardware do Fleet + idade); se o Fleet falhar, avalia só pela idade
         $hardware = rescue(fn () => QualidadeMaquina::hardwarePorPatrimonio(), [], false);
-        $chave = [];
-        foreach ($computadores as $computador) {
-            $computador->qualidade = QualidadeMaquina::avaliar($computador, $hardware[$computador->numpat] ?? null);
-            // piores primeiro; sem nota nenhuma no fim; empate: o mais antigo primeiro
-            $chave[$computador->numpat] = [$computador->qualidade['nota'] === null, $computador->qualidade['nota'], (string) $computador->data_aquisicao];
+        $umAno = now()->subYear();
+        foreach ($computadores as $c) {
+            $c->qualidade = QualidadeMaquina::avaliar($c, $hardware[$c->numpat] ?? null);
+            $c->ultimo_uso = collect([$c->ultimo_login, $c->uso['ultimo'] ? \Illuminate\Support\Carbon::parse($c->uso['ultimo']) : null])->filter()->max();
+            $emUso = $c->ultimo_uso?->gte($umAno) ?? false;
+            $c->so_muito_antigo = (bool) collect(self::SO_MUITO_ANTIGO)->first(fn ($v) => str_starts_with((string) $c->sistema_operacional, $v));
+            $c->decisao = match (true) {
+                !$emUso && $c->antivirus => 'fora',
+                !$emUso && $c->idade !== null && $c->idade < self::IDADE_BAIXA => 'localizar',
+                !$emUso => 'baixa',
+                $c->so_muito_antigo => 'urgente',
+                $c->qualidade['nota'] !== null && $c->qualidade['nota'] < 40 => 'trocar',
+                default => 'adequado',
+            };
+            $c->transferir = $emUso && $c->uso['outros'] && !empty($c->quem_mais['outros']);
+            // troca: quem usa é uma pessoa (não só conta compartilhada nem uso sem saber quem) tem prioridade
+            $c->prioridade = in_array($c->decisao, ['urgente', 'trocar']) && $c->uso['pessoas'] > 0;
         }
-        $piores = fn ($lista) => $lista->sort(fn ($a, $b) => $chave[$a->numpat] <=> $chave[$b->numpat])->values();
 
-        $this->anexarQuemMaisEntrou($computadores, $filtros);
-
-        $uso = fn ($c, $chave) => $c->uso[$chave] ?? false;
-        $tabelas = [
-            'responsavel' => $piores($computadores->filter(fn ($c) => $c->uso['total'] && !$uso($c, 'outros') && !$uso($c, 'genericos'))),
-            'outros' => $piores($computadores->filter(fn ($c) => $uso($c, 'outros'))),
-            'genericos' => $piores($computadores->filter(fn ($c) => $uso($c, 'genericos'))),
-            // sem login no Fleet: separa as que logaram no domínio (samba) das que não logaram em nenhum dos dois
-            'so_dominio' => $piores($computadores->filter(fn ($c) => !$c->uso['total'] && $c->ultimo_login)),
-            'sem_registro' => $piores($computadores->filter(fn ($c) => !$c->uso['total'] && !$c->ultimo_login)),
-        ];
+        // piores primeiro (sem nota no fim; empate: o mais antigo)
+        $piores = fn ($lista) => $lista->sortBy(fn ($c) => [$c->qualidade['nota'] === null, $c->qualidade['nota'], (string) $c->data_aquisicao])->values();
+        $tabelas = [];
+        foreach (array_keys(self::DECISOES) as $decisao) {
+            $tabelas[$decisao] = match ($decisao) {
+                'transferir' => $computadores->where('transferir', true)->sortByDesc(fn ($c) => $c->quem_mais['outros']['pct'])->values(),
+                // sem uso há mais tempo primeiro (nunca usados antes de todos)
+                'baixa', 'localizar' => $computadores->where('decisao', $decisao)
+                    ->sortBy(fn ($c) => [$c->ultimo_uso !== null, (string) $c->ultimo_uso, (string) $c->data_aquisicao])->values(),
+                // velhos e usados por pessoas primeiro: prioridade de troca
+                'urgente', 'trocar' => $computadores->where('decisao', $decisao)
+                    ->sortBy(fn ($c) => [!$c->prioridade, (string) $c->data_aquisicao ?: '9999', $c->qualidade['nota'] ?? 101])->values(),
+                default => $piores($computadores->where('decisao', $decisao)),
+            };
+        }
 
         return view('computadores.lista', $this->comum($filtros) + [
             'computadores' => $computadores,
             'tabelas' => $tabelas,
             'percentual' => $this->percentual($request),
-            'foraDoPatrimonio' => DominioComputador::foraDoPatrimonio()->count(),
         ]);
     }
 
@@ -264,6 +298,8 @@ class ComputadorController extends Controller
                 'outros' => $total && $deOutros > $percentual,
                 'genericos' => $total && $deGenericos > $percentual,
                 'desconhecido' => $total === 0,
+                'ultimo' => $resumo['ultimo'] ?? null,
+                'pessoas' => $resumo['total'] ?? 0, // logins de pessoas (número USP), sem as contas genéricas
             ];
         }
     }
@@ -370,18 +406,15 @@ class ComputadorController extends Controller
             'busca' => $busca,
             'fleetAtualizadoEm' => rescue(fn () => \App\Models\FleetHost::max('updated_at'), null, false),
             'dominioAtualizadoEm' => DominioComputador::max('updated_at'),
-        ]);
+        ] + $this->inconsistenciasRede($busca, $verMac));
     }
 
     /**
      * Inconsistências entre o nome das máquinas e o cadastro do rede.fflch.usp.br (MAC -> patrimônio): nome com
-     * um patrimônio e rede com outro, rede sem patrimônio válido etc. Não depende do vínculo.
+     * um patrimônio e rede com outro, rede sem patrimônio válido etc. Seção da página Necessário ação.
      */
-    public function rede(Request $request)
+    private function inconsistenciasRede(string $busca, bool $verMac): array
     {
-        $busca = trim((string) $request->input('busca'));
-        $verMac = (bool) $request->user()?->can('admin');
-
         $todas = PatrimonioNaRede::maquinas();
         $ordem = array_flip(array_keys(PatrimonioNaRede::SITUACOES));
         $maquinas = $todas->filter(fn ($m) => isset($ordem[$m->situacao]))
@@ -401,14 +434,13 @@ class ComputadorController extends Controller
                 ->values();
         }
 
-        return view('computadores.rede', [
-            'maquinas' => $maquinas,
-            'computadores' => $computadores,
-            'resolvidas' => $todas->where('situacao', 'resolvido')->count(),
-            'busca' => $busca,
+        return [
+            'redeMaquinas' => $maquinas,
+            'redeComputadores' => $computadores,
+            'redeResolvidas' => $todas->where('situacao', 'resolvido')->count(),
             'redeAtualizadoEm' => rescue(fn () => RedeEquipamento::max('updated_at'), null, false),
             'redeTotal' => rescue(fn () => RedeEquipamento::count(), 0, false),
-        ]);
+        ];
     }
 
     /** Docentes e funcionários ativos que não têm nenhum computador ou notebook no nome */

@@ -26,6 +26,7 @@
     O controlador do domínio não aparece. Vale para todos os vínculos.
     Quando o MAC da máquina (ou o IP) está cadastrado no <strong>rede</strong> com um computador ativo, a linha mostra
     esse patrimônio: o resto do dashboard já usa ele para a máquina, mas o nome continua errado e precisa ser corrigido.
+    Veja também as <a href="{{ route('computadores.lista.dominio', ['vinculo' => 'todos']) }}">máquinas do domínio fora do patrimônio</a>, por tempo sem login.
     @if ($fleetAtualizadoEm)
         Fleet lido em {{ \Illuminate\Support\Carbon::parse($fleetAtualizadoEm)->format('d/m/Y H:i') }}.
     @endif
@@ -114,7 +115,7 @@
                             ])
                         </div>
                     @elseif ($m->rede)
-                        <span class="sub"><a href="{{ route('computadores.rede') }}">no rede, mas sem um patrimônio de computador ativo</a></span>
+                        <span class="sub"><a href="#rede">no rede, mas sem um patrimônio de computador ativo</a></span>
                     @endif
                 </td>
                 <td class="rede">
@@ -223,6 +224,8 @@
         </tbody>
     </table>
 </div>
+
+@include('computadores._inconsistencias_rede')
 
 {{-- Computadores do patrimônio com login no domínio, mas fora do Fleet --}}
 @php($linkMeses = fn ($m) => route('computadores.acao', array_filter(['busca' => $busca, 'meses' => $m], fn ($v) => $v !== null && $v !== '')) . '#sem-fleet')

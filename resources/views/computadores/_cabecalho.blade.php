@@ -97,7 +97,7 @@
     </li>
     <li class="nav-item">
         <a class="nav-link @if(request()->routeIs('computadores.lista*')) active @endif"
-           href="{{ route('computadores.lista', request()->query()) }}"><i class="fas fa-list"></i> Lista</a>
+           href="{{ route('computadores.lista', request()->query()) }}"><i class="fas fa-clipboard-check"></i> Para o gestor</a>
     </li>
     <li class="nav-item">
         <a class="nav-link @if(request()->routeIs('computadores.logins')) active @endif"

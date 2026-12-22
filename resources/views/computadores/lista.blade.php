@@ -1,6 +1,6 @@
 @extends('main')
 
-@section('title', 'Computadores')
+@section('title', 'Computadores: lista para o gestor')
 
 @section('styles')
     @parent
@@ -16,44 +16,56 @@
         .nota-novo { background: #198754; }
         .nota-nenhuma { background: #adb5bd; }
         .titulo-tabela { margin-top: 1.5rem; }
+        .recomendacao { font-weight: 600; }
     </style>
 @endsection
 
 @section('content')
 @include('computadores._cabecalho')
-@include('computadores._sub_lista')
 
-@php($secoes = [
-    'responsavel' => ['Usados pelo responsável', 'fa-user-check text-success',
-        "Os logins são do responsável no patrimônio (no máximo {$percentual}% de outras pessoas ou de contas genéricas). As piores máquinas primeiro, pelo indicador de qualidade (hardware do Fleet + idade). Clique numa linha para ver o resumo do indicador."],
-    'outros' => ['Usados por outras pessoas', 'fa-users uso-texto-laranja',
-        "Mais de {$percentual}% dos logins são de pessoas que não são o responsável no patrimônio. As piores primeiro, pelo indicador de qualidade. Ao lado, a pessoa que mais entrou (sem contar o responsável); todas estão na aba Usado por outros."],
-    'genericos' => ['Usados com contas genéricas', 'fa-user-secret uso-texto-roxo',
-        "Mais de {$percentual}% dos logins são de contas que não são de uma pessoa (ex.: ti, ponto); ao lado, a mais usada. As piores primeiro, pelo indicador de qualidade. Uma máquina pode estar nesta tabela e na anterior."],
-    'so_dominio' => ['Com login no domínio, sem login no Fleet', 'fa-network-wired text-info',
-        'Logaram no domínio (samba), mas não há nenhum login no Fleet: estão em uso, mas provavelmente sem o Fleet instalado, então não sabemos quem usa. A coluna Último login FFLCH mostra o último login no domínio. As piores primeiro, pelo indicador de qualidade (a maioria sem hardware, avaliada só pela idade).'],
-    'sem_registro' => ['Sem login no domínio nem no Fleet', 'fa-question-circle text-muted',
-        'Nenhum login no domínio (samba) nem no Fleet: provavelmente fora de uso ou fora do domínio. As piores primeiro, pelo indicador de qualidade.'],
+{{-- Para o gestor: o que fazer com cada equipamento, sem termos técnicos (veja ComputadorController::lista) --}}
+@php($explicacoes = [
+    'urgente' => 'Estão em uso com Windows 7 ou anterior: não recebem mais atualizações de segurança e não conseguimos acompanhá-los. Primeiro os usados por pessoas (prioridade), dos mais velhos para os mais novos.',
+    'trocar' => 'Estão em uso, mas em estado ruim pela idade e pela configuração (processador, memória, sistema). Primeiro os usados por pessoas (prioridade), dos mais velhos para os mais novos; depois os de uso compartilhado ou sem saber quem usa.',
+    'transferir' => 'Estão em uso de fato, mas quem usa não é o responsável no patrimônio: transferir a responsabilidade para quem usa (ou confirmar com o setor). Podem aparecer também em outra seção.',
+    'fora' => 'Não aparecem na rede da faculdade há mais de um ano (ou nunca), mas têm antivírus instalado: estão ligados em outro lugar (notebooks levados para casa ou campo, laboratórios fora da rede), sem o acompanhamento da TI. O responsável deve procurar a TI para instalar o acompanhamento. Os piores primeiro.',
+    'localizar' => 'Nenhum uso registrado há mais de um ano (ou nunca) e sem antivírus, mas têm menos de 8 anos: novos demais para baixa. Perguntar ao responsável onde estão; se estiverem em uso, procurar a TI para instalar o antivírus e o acompanhamento. Os sem uso há mais tempo primeiro.',
+    'baixa' => 'Nenhum uso registrado há mais de um ano (ou nunca), sem antivírus e com 8 anos ou mais: provavelmente não existem mais ou estão encostados. Localizar e, se for o caso, pedir a baixa patrimonial. Os sem uso há mais tempo primeiro.',
+    'adequado' => 'Em uso e em estado regular ou bom: nenhuma ação agora. Os piores primeiro (os próximos a trocar).',
 ])
 
-<p class="text-muted mb-2">{{ $computadores->count() }} {{ $computadores->count() === 1 ? 'equipamento' : 'equipamentos' }} em {{ count($secoes) }} tabelas.</p>
+<p class="text-muted mb-2">
+    {{ $computadores->count() }} {{ $computadores->count() === 1 ? 'equipamento' : 'equipamentos' }}, separados pelo que fazer com cada um.
+    Estado: nota de 0 a 100 pela idade e pela configuração (clique numa linha para ver o detalhe).
+    Uso: o último acesso registrado na rede da faculdade.
+</p>
 <div id="ancoras"></div>
 
-@foreach ($secoes as $chave => [$titulo, $icone, $explicacao])
+@foreach (\App\Http\Controllers\ComputadorController::DECISOES as $chave => [$titulo, $icone])
 <h2 class="h5 titulo-tabela" id="tabela-{{ $chave }}" data-ancora="{{ $titulo }}" data-ancora-contagem="{{ $tabelas[$chave]->count() }}">
     <i class="fas {{ $icone }}"></i> {{ $titulo }}
     <span class="badge badge-pill badge-secondary">{{ $tabelas[$chave]->count() }}</span>
 </h2>
-<p class="text-muted small mb-2">{{ $explicacao }}</p>
+<p class="text-muted small mb-2">{{ $explicacoes[$chave] }}</p>
 <div class="table-responsive">
     <table class="table table-sm table-hover tabela-computadores">
-        @php($quemMais = in_array($chave, ['outros', 'genericos']) ? $chave : null)
-        @include('computadores._thead', ['mostrarResponsavel' => true, 'mostrarQualidade' => true, 'quemMais' => $quemMais])
+        <thead>
+            <tr>
+                <th>Estado</th>
+                <th>Patrimônio</th>
+                <th>Equipamento</th>
+                <th>Responsável</th>
+                <th>Idade</th>
+                <th>Quem usa</th>
+                <th>Último uso</th>
+                <th>Recomendação</th>
+            </tr>
+        </thead>
         <tbody>
             @forelse ($tabelas[$chave] as $computador)
-                @include('computadores._linha', ['mostrarResponsavel' => true, 'mostrarQualidade' => true, 'quemMais' => $quemMais, 'idDetalhe' => "q-{$chave}-{$computador->numpat}"])
+                @include('computadores._linha_gestor', ['secao' => $chave, 'idDetalhe' => "q-{$chave}-{$computador->numpat}"])
             @empty
-                <tr><td colspan="{{ $quemMais ? 10 : 9 }}" class="text-muted">Nenhum computador encontrado.</td></tr>
+                <tr><td colspan="8" class="text-muted">Nenhum equipamento.</td></tr>
             @endforelse
         </tbody>
     </table>
@@ -64,7 +76,7 @@
 @section('javascripts_bottom')
     @parent
     <script>
-        // Clicar numa máquina abre/fecha o resumo do indicador (os links continuam funcionando)
+        // Clicar numa linha abre/fecha o detalhe do estado (os links continuam funcionando)
         document.addEventListener('click', function (e) {
             var linha = e.target.closest('tr[data-detalhe]');
             if (!linha || e.target.closest('a')) return;

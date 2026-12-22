@@ -3,7 +3,7 @@
     <li class="nav-item">
         <a class="nav-link py-1 @if(request()->routeIs('computadores.lista')) active @endif"
            href="{{ route('computadores.lista', ['vinculo' => $filtros['vinculo']]) }}">
-            <i class="fas fa-tags"></i> No patrimônio
+            <i class="fas fa-clipboard-check"></i> Para o gestor
         </a>
     </li>
     <li class="nav-item">

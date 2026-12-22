@@ -1,29 +1,17 @@
-@extends('main')
-
-@section('title', 'Inconsistências no rede')
-
-@section('styles')
-    @parent
-    @include('computadores._estilos')
-    <style>
-        .tabela-computadores tr.grupo td { background: #f8f9fa; font-weight: 600; font-size: .8rem; text-transform: uppercase; letter-spacing: .03em; color: #495057; }
-        .tabela-computadores .rede { white-space: nowrap; font-family: SFMono-Regular, Menlo, Consolas, monospace; font-size: .82rem; }
-    </style>
-@endsection
-
-@section('content')
-@php($porSituacao = $maquinas->groupBy('situacao'))
+{{-- Inconsistências entre o nome das máquinas e o rede.fflch.usp.br: seção de Necessário ação (ComputadorController::inconsistenciasRede) --}}
+@php($porSituacao = $redeMaquinas->groupBy('situacao'))
 @php($situacoes = \App\Support\PatrimonioNaRede::SITUACOES)
-<h1 class="h3 mb-1"><i class="fas fa-network-wired text-info"></i> Inconsistências no rede
-    <span class="badge badge-pill badge-info align-middle" style="font-size: .9rem">{{ $maquinas->count() }}</span>
-</h1>
+<h2 class="h5 mt-4" id="rede" data-ancora="Inconsistências no rede" data-ancora-contagem="{{ $redeMaquinas->count() }}">
+    <i class="fas fa-network-wired text-info"></i> Inconsistências no rede
+    <span class="badge badge-pill badge-info">{{ $redeMaquinas->count() }}</span>
+</h2>
 
-<p class="text-muted mb-2">
+<p class="text-muted small mb-2">
     Máquinas do Fleet e do domínio cujo MAC está cadastrado no <a href="{{ config('dashboard.rede_url') }}" target="_blank" rel="noopener">rede</a>
     (ou, quando o MAC não está, o IP), mas o patrimônio do nome e o do rede não batem. É preciso investigar qual está certo
     (a plaqueta da máquina decide) e corrigir o nome da máquina ou o cadastro no rede.
     Quando o nome não tem patrimônio ativo e o rede tem um só, não há inconsistência: o dashboard passa a usar o do rede
-    ({{ $resolvidas }} {{ $resolvidas === 1 ? 'máquina' : 'máquinas' }}, que continuam em <a href="{{ route('computadores.acao') }}">Necessário ação</a> para corrigir o nome).
+    ({{ $redeResolvidas }} {{ $redeResolvidas === 1 ? 'máquina' : 'máquinas' }}, que aparecem na tabela acima para corrigir o nome).
     @if ($redeAtualizadoEm)
         Rede lido em {{ \Illuminate\Support\Carbon::parse($redeAtualizadoEm)->format('d/m/Y H:i') }} ({{ $redeTotal }} MACs).
     @else
@@ -31,16 +19,8 @@
     @endif
 </p>
 
-<form method="GET" class="filtros form-inline mb-3">
-    <input type="text" name="busca" value="{{ $busca }}" class="form-control form-control-sm mr-2 mb-1"
-           placeholder="{{ auth()->user()?->can('admin') ? 'Máquina, patrimônio, IP, MAC, rede ou responsável' : 'Máquina, patrimônio, IP, rede ou responsável' }}" style="min-width: 300px">
-    <button class="btn btn-sm btn-primary mr-2 mb-1"><i class="fas fa-filter"></i> Filtrar</button>
-    @if ($busca !== '')
-        <a href="{{ route('computadores.rede') }}" class="btn btn-sm btn-link mb-1">Limpar</a>
-    @endif
-</form>
 
-<p class="text-muted">
+<p class="text-muted small">
     {{ collect($situacoes)->map(fn ($rotulo, $s) => ($porSituacao[$s] ?? collect())->count() . ' ' . mb_strtolower($rotulo))->implode(' · ') }}
 </p>
 
@@ -58,15 +38,15 @@
         </thead>
         <tbody>
             @php($situacaoAtual = null)
-            @forelse ($maquinas as $m)
+            @forelse ($redeMaquinas as $m)
             @if ($m->situacao !== $situacaoAtual)
                 @php($situacaoAtual = $m->situacao)
-                <tr class="grupo" id="situacao-{{ $m->situacao }}" data-ancora="{{ $situacoes[$m->situacao] }}" data-ancora-contagem="{{ $porSituacao[$m->situacao]->count() }}">
+                <tr class="grupo" id="rede-{{ $m->situacao }}" data-ancora="{{ $situacoes[$m->situacao] }}" data-ancora-contagem="{{ $porSituacao[$m->situacao]->count() }}">
                     <td colspan="6">{{ $situacoes[$m->situacao] }} ({{ $porSituacao[$m->situacao]->count() }})</td>
                 </tr>
             @endif
             @php($host = $m->fleet)
-            @php($doNome = $m->numpat_nome ? ($computadores[$m->numpat_nome] ?? null) : null)
+            @php($doNome = $m->numpat_nome ? ($redeComputadores[$m->numpat_nome] ?? null) : null)
             <tr>
                 <td>
                     <span class="patrimonio">{{ $m->nome }}</span>
@@ -100,10 +80,10 @@
                     @endif
                 </td>
                 <td>
-                    @include('computadores._rede_achado', ['r' => $m, 'computadores' => $computadores])
+                    @include('computadores._rede_achado', ['r' => $m, 'computadores' => $redeComputadores])
                     @if ($m->situacao === 'conflito')
                         @foreach (collect($m->achados)->where('valido', true)->pluck('numpat')->unique() as $numpat)
-                            @if ($numpat !== $m->numpat_nome && ($confere = \App\Support\PatrimonioNaRede::modeloConfere($host?->modelo, $computadores[$numpat] ?? null)) !== null)
+                            @if ($numpat !== $m->numpat_nome && ($confere = \App\Support\PatrimonioNaRede::modeloConfere($host?->modelo, $redeComputadores[$numpat] ?? null)) !== null)
                                 <span class="sub {{ $confere ? 'text-success' : 'text-warning' }}">{{ \App\Support\Patrimonio::formatar($numpat) }}: modelo {{ $confere ? 'confere' : 'não confere' }} com o do Fleet</span>
                             @endif
                         @endforeach
@@ -156,4 +136,3 @@
         </tbody>
     </table>
 </div>
-@endsection

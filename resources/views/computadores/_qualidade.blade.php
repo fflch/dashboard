@@ -35,10 +35,10 @@
                     Processador {{ $q['windows11'] ? 'compatível' : 'incompatível' }} com o Windows 11
                 </div>
             @endif
-            @if (!empty($hw['coletado_em']))<div>Visto no Fleet em {{ $hw['coletado_em']->format('d/m/Y H:i') }}</div>@endif
+            @if (!empty($hw['coletado_em']))<div>Configuração lida em {{ $hw['coletado_em']->format('d/m/Y H:i') }}</div>@endif
         @else
-            <div>Fora do Fleet: sem dados de hardware.</div>
-            <div>A nota usa só a idade e o sistema informado pelo domínio.</div>
+            <div>Sem dados da configuração (processador, memória).</div>
+            <div>A nota usa só a idade e o sistema.</div>
         @endif
         <div class="mt-1">Idade até 3 anos vale 100 e chega a 0 com 11 anos; memória: 4 GB = 0, 8 GB = 50, 16 GB = 100;
             processador pela geração (2ª ≈ 0, 12ª em diante = 100); Windows 11 = 100, Windows 10 = 30.</div>
