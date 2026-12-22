@@ -10,7 +10,7 @@ return [
             'hosts' => array_filter(array_map('trim', explode(',', (string) env('LDAP_HOSTS', '')))),
             'username' => env('LDAP_USERNAME'),
             'password' => env('LDAP_PASSWORD'),
-            'port' => env('LDAP_PORT', 389),
+            'port' => (int) (env('LDAP_PORT') ?: 389),
             'base_dn' => env('LDAP_BASE_DN', ''),
             'timeout' => env('LDAP_TIMEOUT', 10),
             // LDAP_USE_SSL = ldaps://; LDAP_USE_TLS = StartTLS sobre ldap://
