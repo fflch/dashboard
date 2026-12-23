@@ -9,11 +9,6 @@
         .dashboard-card .icone { font-size: 2rem; color: #0d6efd; }
         .dashboard-card .numero { font-size: 1.4rem; font-weight: 600; line-height: 1.1; }
         .dashboard-card .rotulo { font-size: .72rem; color: #6c757d; text-transform: uppercase; }
-        .resumo-home th, .resumo-home td { border-top: 1px solid #eef1f4; vertical-align: middle; }
-        .resumo-home thead th { border-top: 0; font-size: .72rem; color: #6c757d; text-transform: uppercase; font-weight: 500; }
-        .resumo-home tbody th { font-weight: 500; color: #343a40; }
-        .resumo-home .numero { font-size: 1.15rem; white-space: nowrap; }
-        .resumo-home th, .resumo-home td { padding-left: .4rem; padding-right: .4rem; }
     </style>
 @endsection
 
@@ -34,33 +29,28 @@
                     @if (!empty($d['descricao']))<p class="text-muted small mb-3">{{ $d['descricao'] }}</p>@endif
                     @if (!empty($d['resumo']['total']))
                     @php($r = $d['resumo'])
-                    @php($pct = fn ($n, $de) => $de ? round(100 * $n / $de) . '%' : '—')
-                    <table class="table table-sm resumo-home mb-2">
-                        <thead>
-                            <tr><th></th><th class="text-right">Total</th><th class="text-right">No domínio</th><th class="text-right">10+ anos</th></tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <th><i class="fas fa-desktop text-muted"></i> Computadores</th>
-                                <td class="text-right numero">{{ number_format($r['computadores'], 0, ',', '.') }}</td>
-                                <td class="text-right numero">{{ number_format($r['computadores_dominio'], 0, ',', '.') }} <small class="text-muted">{{ $pct($r['computadores_dominio'], $r['computadores']) }}</small></td>
-                                <td class="text-right numero text-warning">{{ number_format($r['computadores_10_anos'], 0, ',', '.') }}</td>
-                            </tr>
-                            <tr>
-                                <th><i class="fas fa-laptop text-muted"></i> Notebooks</th>
-                                <td class="text-right numero">{{ number_format($r['notebooks'], 0, ',', '.') }}</td>
-                                <td class="text-right numero">{{ number_format($r['notebooks_dominio'], 0, ',', '.') }} <small class="text-muted">{{ $pct($r['notebooks_dominio'], $r['notebooks']) }}</small></td>
-                                <td class="text-right numero text-warning">{{ number_format($r['notebooks_10_anos'], 0, ',', '.') }}</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                    <div class="rotulo mb-1"><i class="fas fa-shield-alt text-success"></i> com antivírus</div>
-                    <div class="d-flex flex-wrap" style="gap: .25rem 1.5rem">
-                        <span><i class="fas fa-desktop text-muted"></i> <span class="numero text-success">{{ number_format($r['computadores_antivirus'], 0, ',', '.') }}</span>
-                            <small class="text-muted">{{ $pct($r['computadores_antivirus'], $r['computadores']) }} dos computadores</small></span>
-                        <span><i class="fas fa-laptop text-muted"></i> <span class="numero text-success">{{ number_format($r['notebooks_antivirus'], 0, ',', '.') }}</span>
-                            <small class="text-muted">{{ $pct($r['notebooks_antivirus'], $r['notebooks']) }} dos notebooks</small></span>
-                    </div>
+                                        @foreach (['computadores' => ['Computadores', 'fa-desktop'], 'notebooks' => ['Notebooks', 'fa-laptop']] as $chave => [$rotulo, $icone])
+                        @php($total = $r[$chave])
+                        @php($identificados = $r["{$chave}_identificados"])
+                        @php($p = $total ? round(100 * $identificados / $total) : 0)
+                        <div class="mb-3">
+                            <div class="d-flex align-items-baseline">
+                                <i class="fas {{ $icone }} text-muted mr-2"></i>
+                                <span class="numero">{{ number_format($total, 0, ',', '.') }}</span>
+                                <span class="ml-1 text-dark">{{ mb_strtolower($rotulo) }}</span>
+                                <span class="ml-auto"><span class="numero {{ $p >= 80 ? 'text-success' : ($p >= 50 ? 'text-warning' : 'text-danger') }}">{{ $p }}%</span>
+                                    <small class="text-muted">identificados</small></span>
+                            </div>
+                            <div class="progress mt-1" style="height: .5rem" title="{{ number_format($identificados, 0, ',', '.') }} de {{ number_format($total, 0, ',', '.') }}">
+                                <div class="progress-bar {{ $p >= 80 ? 'bg-success' : ($p >= 50 ? 'bg-warning' : 'bg-danger') }}" style="width: {{ $p }}%"></div>
+                            </div>
+                            <small class="text-muted">{{ number_format($identificados, 0, ',', '.') }} de {{ number_format($total, 0, ',', '.') }} com uso registrado</small>
+                        </div>
+                    @endforeach
+                    <p class="text-muted small mb-0">
+                        Equipamentos ativos do patrimônio da FFLCH. <strong>Identificado</strong>: sabemos que está em uso.
+                        Os demais não sabemos onde estão nem se são usados.
+                    </p>
                     @endif
                 </div>
             </div>

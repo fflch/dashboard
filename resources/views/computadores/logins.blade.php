@@ -32,7 +32,7 @@
                 <th class="text-right">Logins</th>
                 <th class="text-right">{{ $todos ? 'De outros' : 'Desses tipos' }}</th>
                 <th>Quem mais entrou</th>
-                <th>Último login</th>
+                <th title="Última vez que alguém entrou na máquina com o próprio usuário (reports de login do Fleet)">Login de pessoa</th>
             </tr>
         </thead>
         <tbody>
@@ -46,8 +46,8 @@
                 <td>
                     <i class="fas fa-fw {{ $computador->tipo === 'notebook' ? 'fa-laptop text-info' : 'fa-desktop text-muted' }}"
                        title="{{ $computador->tipo === 'notebook' ? 'Notebook' : 'Computador' }}"></i>
-                    {{ $computador->marca ?? ($computador->tipo === 'notebook' ? 'Notebook' : 'Computador') }}
-                    @if ($computador->modelo)<span class="sub ml-4">{{ $computador->modelo }}</span>@endif
+                    {{ $computador->marca_exibida ?? ($computador->tipo === 'notebook' ? 'Notebook' : 'Computador') }}
+                    @if ($computador->modelo_exibido)<span class="sub ml-4">{{ $computador->modelo_exibido }}</span>@endif
                 </td>
                 <td>
                     {{ $computador->responsavel ?? '—' }}

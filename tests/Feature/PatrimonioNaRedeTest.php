@@ -126,7 +126,7 @@ class PatrimonioNaRedeTest extends TestCase
         $secao = substr($html, strpos($html, 'id="rede"'));
         $this->assertStringContainsString('200-097848', $secao);
         $this->assertStringContainsString('008.044450', $secao);
-        $this->assertStringContainsString('modelo confere com o do Fleet', $secao);
+        $this->assertStringNotContainsString('confere', $secao);
         $this->assertStringContainsString('sem patrimônio no rede', $secao);
         $this->assertStringNotContainsString('74:5D:22:5C:E3:B0', $html); // MAC só para admin
 
@@ -165,6 +165,18 @@ class PatrimonioNaRedeTest extends TestCase
         $this->assertStringNotContainsString('AA:00:00:00:00:02', $secao); // MAC só para admin
 
         $this->get('/computadores/acao?busca=10.84.0.21')->assertSee('008.044450');
+    }
+
+    public function test_modelo_mostrado_e_o_do_fleet_e_senao_o_do_patrimonio(): void
+    {
+        FleetHost::create(['host_id' => 9, 'hostname' => '200-097848', 'numpat' => 200097848, 'fabricante' => 'LENOVO',
+            'modelo' => 'ThinkCentre M720q', 'status' => 'online', 'dados' => []]);
+        FleetHost::create(['host_id' => 10, 'hostname' => '008-041487', 'numpat' => 8041487, 'fabricante' => 'To Be Filled By O.E.M.',
+            'modelo' => 'To Be Filled By O.E.M.', 'status' => 'online', 'dados' => []]);
+
+        $this->assertSame('LENOVO ThinkCentre M720q', Computador::where('numpat', 200097848)->first()->equipamento);
+        $this->assertSame('DELL OPTIPLEX 3080', Computador::where('numpat', 8041487)->first()->equipamento);
+        $this->assertSame('DELL OPTIPLEX 7010', Computador::where('numpat', 8048587)->first()->equipamento);
     }
 
     public function test_sync_copia_o_rede_e_grava_os_mapeamentos(): void

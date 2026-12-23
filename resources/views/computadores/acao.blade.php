@@ -23,7 +23,7 @@
     As que estão no <strong>Fleet</strong> estão no domínio com o nome errado: é preciso ir até a máquina e renomeá-la
     com o patrimônio da plaqueta. As que estão <strong>só no domínio</strong> (samba) não aparecem no Fleet:
     são candidatas a sair do domínio. Primeiro as usadas por pessoas, depois as só com contas genéricas.
-    O controlador do domínio não aparece. Vale para todos os vínculos.
+    Os controladores do domínio e as @can('admin')<a href="{{ route('admin.dominio-ignorados.index') }}">máquinas ignoradas</a>@else máquinas ignoradas @endcan pelo admin (servidores, antigos controladores) não aparecem. Vale para todos os vínculos.
     Quando o MAC da máquina (ou o IP) está cadastrado no <strong>rede</strong> com um computador ativo, a linha mostra
     esse patrimônio: o resto do dashboard já usa ele para a máquina, mas o nome continua errado e precisa ser corrigido.
     Veja também as <a href="{{ route('computadores.lista.dominio', ['vinculo' => 'todos']) }}">máquinas do domínio fora do patrimônio</a>, por tempo sem login.
@@ -63,9 +63,9 @@
                 <th>IP</th>
                 @can('admin')<th>MAC</th>@endcan
                 <th>Quem usou</th>
-                <th>Último login</th>
+                <th title="Última vez que alguém entrou na máquina com o próprio usuário (reports de login do Fleet)">Login de pessoa</th>
                 <th>Fleet</th>
-                <th>Domínio</th>
+                <th title="Último login da própria máquina no domínio (lastLogonTimestamp). O domínio só atualiza essa data a cada 9 a 14 dias: pode estar até duas semanas atrasada.">Login da máquina</th>
                 <th>O que fazer</th>
             </tr>
         </thead>
@@ -90,10 +90,21 @@
                                target="_blank" rel="noopener" title="Ver no Mercúrio">{{ $formatado }}</a>
                             <span class="badge badge-info ml-1">conta repetida</span>
                             @if ($m->computador)
-                                <span class="sub">{{ trim(($m->computador->marca ?? '') . ' ' . ($m->computador->modelo ?? '')) ?: ucfirst($m->computador->tipo) }} · responsável {{ $m->computador->responsavel ?? '—' }}</span>
+                                <span class="sub">{{ $m->computador->equipamento }} · responsável {{ $m->computador->responsavel ?? '—' }}</span>
                             @endif
                             <span class="sub">a mesma máquina tem a conta <span class="patrimonio">{{ $m->outra->conta }}$</span>,
                                 {{ $m->outra->ultimo_login ? 'com login em ' . $m->outra->ultimo_login->format('d/m/Y') : 'sem login' }}</span>
+                        </div>
+                    @elseif ($m->mapeado)
+                        @php($formatado = \App\Support\Patrimonio::formatar($m->mapeado))
+                        <div class="mt-1">
+                            <span class="badge badge-info" title="O nome não segue o padrão (3 + 6 dígitos); o patrimônio vem do mapeamento">patrimônio pelo mapeamento</span>
+                            <a class="patrimonio" href="https://uspdigital.usp.br/mercurioweb/PatrimonioMostrar?numpat={{ urlencode($formatado) }}"
+                               target="_blank" rel="noopener" title="Ver no Mercúrio">{{ $formatado }}</a>
+                            @if ($m->computador_mapeado)
+                                <span class="sub">{{ $m->computador_mapeado->equipamento }} · responsável {{ $m->computador_mapeado->responsavel ?? '—' }}</span>
+                            @endif
+                            @can('admin')<span class="sub"><a href="{{ route('admin.patrimonios.index') }}">ver no mapeamento</a></span>@endcan
                         </div>
                     @elseif ($m->numpat)
                         <div class="mt-1">@include('computadores._patrimonio_fora', ['numpat' => $m->numpat, 'dominio' => $m->dominio])</div>
@@ -189,20 +200,25 @@
                     @endif
                 </td>
                 <td class="small">
-                    @php($digitadoErrado = $m->numpat && $m->dominio && !$m->dominio->patrimonio_conhecido && array_key_exists('patrimonio_situacao', $m->dominio->getAttributes()))
+                    @php($digitadoErrado = $m->numpat && $m->dominio && ($m->dominio->outro_bem || (!$m->dominio->patrimonio_conhecido && array_key_exists('patrimonio_situacao', $m->dominio->getAttributes()))))
+                    @php($renomear = $m->fleet || in_array($m->grupo, ['pessoa', 'generica', 'outro_bem']))
                     @php($provavel = $digitadoErrado ? (\App\Support\Patrimonio::sugestoes($m->numpat)[0] ?? null) : null)
                     @php($doRede = $m->rede?->numpat_rede ? str_replace('.', '-', \App\Support\Patrimonio::formatar($m->rede->numpat_rede)) : null)
                     @if ($m->fleet && $doRede)
                         Renomear para <strong class="patrimonio">{{ $doRede }}</strong>, o patrimônio cadastrado no rede
                         <span class="sub">conferir a plaqueta antes de renomear</span>
                     @elseif ($doRede && $m->grupo !== 'repetida')
-                        Se ainda estiver em uso, renomear para <strong class="patrimonio">{{ $doRede }}</strong> (o IP no DNS é desse patrimônio no rede); senão, tirar do domínio
-                    @elseif ($m->fleet && $provavel && !$provavel['em_uso'])
+                        Renomear para <strong class="patrimonio">{{ $doRede }}</strong>, o patrimônio cadastrado no rede para o IP no DNS
+                        <span class="sub">conferir a plaqueta antes de renomear</span>
+                    @elseif ($m->mapeado)
+                        Renomear para <strong class="patrimonio">{{ str_replace('.', '-', \App\Support\Patrimonio::formatar($m->mapeado)) }}</strong>: o nome está fora do padrão
+                        <span class="sub">conferir a plaqueta antes de renomear</span>
+                    @elseif ($renomear && $provavel && !$provavel['em_uso'])
                         Corrigir o nome: provavelmente {{ str_replace('.', '-', \App\Support\Patrimonio::formatar($provavel['numpat'])) }}
                         <span class="sub">conferir a plaqueta antes de renomear</span>
-                    @elseif ($m->fleet && $digitadoErrado)
+                    @elseif ($renomear && $digitadoErrado)
                         Corrigir o nome (digitado errado) com o patrimônio da plaqueta
-                    @elseif ($m->fleet)
+                    @elseif ($renomear)
                         Renomear com o patrimônio da plaqueta
                     @elseif ($m->grupo === 'repetida')
                         Tirar do domínio: conta repetida
@@ -216,6 +232,17 @@
                     @else
                         Tirar do domínio, se não estiver em uso
                     @endif
+                    @can('admin')
+                        @if ($m->dominio)
+                            <form method="POST" action="{{ route('admin.dominio-ignorados.store') }}" class="mt-1"
+                                  onsubmit="var motivo = prompt('Ignorar {{ $m->dominio->hostname }}: não é estação de trabalho. Motivo (opcional):', ''); if (motivo === null) return false; this.motivo.value = motivo;">
+                                @csrf
+                                <input type="hidden" name="nome" value="{{ $m->dominio->hostname }}">
+                                <input type="hidden" name="motivo" value="">
+                                <button class="btn btn-link btn-sm p-0 text-muted" title="Não é estação de trabalho (ex.: servidor, antigo controlador): deixar de mostrar"><i class="fas fa-eye-slash"></i> ignorar</button>
+                            </form>
+                        @endif
+                    @endcan
                 </td>
             </tr>
             @empty
@@ -255,7 +282,7 @@
                 <th>Equipamento</th>
                 <th>Responsável</th>
                 <th>Nome no domínio</th>
-                <th>Último login no domínio</th>
+                <th title="Último login da própria máquina no domínio (lastLogonTimestamp). O domínio só atualiza essa data a cada 9 a 14 dias: pode estar até duas semanas atrasada.">Login da máquina</th>
                 <th>Sistema</th>
                 <th>Antivírus</th>
                 <th>Idade</th>
@@ -270,8 +297,8 @@
                 </td>
                 <td>
                     <i class="fas fa-fw {{ $c->tipo === 'notebook' ? 'fa-laptop text-info' : 'fa-desktop text-muted' }}"></i>
-                    {{ $c->marca ?? ucfirst($c->tipo) }}
-                    @if ($c->modelo)<span class="sub ml-4">{{ $c->modelo }}</span>@endif
+                    {{ $c->marca_exibida ?? ucfirst($c->tipo) }}
+                    @if ($c->modelo_exibido)<span class="sub ml-4">{{ $c->modelo_exibido }}</span>@endif
                 </td>
                 <td>
                     {{ $c->responsavel ?? '—' }}

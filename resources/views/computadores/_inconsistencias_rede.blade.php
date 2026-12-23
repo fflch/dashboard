@@ -32,7 +32,7 @@
                 <th>Patrimônio no nome</th>
                 <th>No rede</th>
                 <th>Fleet</th>
-                <th>Domínio</th>
+                <th title="Último login da própria máquina no domínio (lastLogonTimestamp). O domínio só atualiza essa data a cada 9 a 14 dias: pode estar até duas semanas atrasada.">Login da máquina</th>
                 <th>O que fazer</th>
             </tr>
         </thead>
@@ -68,10 +68,7 @@
                         <a class="patrimonio" href="https://uspdigital.usp.br/mercurioweb/PatrimonioMostrar?numpat={{ urlencode($formatado) }}"
                            target="_blank" rel="noopener" title="Ver no Mercúrio">{{ $formatado }}</a>
                         @if ($doNome)
-                            <span class="sub">{{ trim(($doNome->marca ?? '') . ' ' . ($doNome->modelo ?? '')) ?: ucfirst($doNome->tipo) }} · responsável {{ $doNome->responsavel ?? '—' }}</span>
-                            @if (($confere = \App\Support\PatrimonioNaRede::modeloConfere($host?->modelo, $doNome)) !== null)
-                                <span class="sub {{ $confere ? 'text-success' : 'text-warning' }}">modelo {{ $confere ? 'confere' : 'não confere' }} com o do Fleet</span>
-                            @endif
+                            <span class="sub">{{ $doNome->equipamento }} · responsável {{ $doNome->responsavel ?? '—' }}</span>
                         @else
                             <span class="badge badge-secondary ml-1">não é computador ativo</span>
                         @endif
@@ -81,13 +78,6 @@
                 </td>
                 <td>
                     @include('computadores._rede_achado', ['r' => $m, 'computadores' => $redeComputadores])
-                    @if ($m->situacao === 'conflito')
-                        @foreach (collect($m->achados)->where('valido', true)->pluck('numpat')->unique() as $numpat)
-                            @if ($numpat !== $m->numpat_nome && ($confere = \App\Support\PatrimonioNaRede::modeloConfere($host?->modelo, $redeComputadores[$numpat] ?? null)) !== null)
-                                <span class="sub {{ $confere ? 'text-success' : 'text-warning' }}">{{ \App\Support\Patrimonio::formatar($numpat) }}: modelo {{ $confere ? 'confere' : 'não confere' }} com o do Fleet</span>
-                            @endif
-                        @endforeach
-                    @endif
                 </td>
                 <td class="text-nowrap">
                     @if ($host)

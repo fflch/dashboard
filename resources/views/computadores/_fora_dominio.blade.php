@@ -31,7 +31,7 @@
                     <span class="badge badge-primary ml-1">fora do domínio</span>
                     <span class="sub">
                         <i class="fas fa-fw {{ $c->tipo === 'notebook' ? 'fa-laptop' : 'fa-desktop' }}"></i>
-                        {{ trim(($c->marca ?? '') . ' ' . ($c->modelo ?? '')) ?: ucfirst($c->tipo) }} · {{ $c->idade_texto }}
+                        {{ $c->equipamento }} · {{ $c->idade_texto }}
                     </span>
                 </td>
                 <td>

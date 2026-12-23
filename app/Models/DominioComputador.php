@@ -41,6 +41,12 @@ class DominioComputador extends Model
         return $this->patrimonio_situacao;
     }
 
+    /** O nome tem o patrimônio de um bem ativo que não é computador nem notebook: o número foi digitado errado */
+    public function getOutroBemAttribute(): bool
+    {
+        return $this->patrimonio_situacao === 'Ativo' && $this->patrimonio_computador === false;
+    }
+
     /** Não identificados: sem patrimônio no nome ou com um patrimônio que não está entre os computadores ativos */
     public function scopeForaDoPatrimonio(Builder $query): Builder
     {
@@ -53,6 +59,12 @@ class DominioComputador extends Model
     public function getControladorAttribute(): bool
     {
         return stripos((string) $this->dn, 'OU=Domain Controllers,') !== false;
+    }
+
+    /** Não é estação: controlador do domínio ou cadastrada pelo admin em DominioIgnorado. Nunca aparece em Necessário ação */
+    public function getIgnoradoAttribute(): bool
+    {
+        return $this->controlador || DominioIgnorado::contem($this->hostname) || DominioIgnorado::contem($this->conta);
     }
 
     /** Último login há $meses meses ou mais, ou nunca logou */

@@ -28,8 +28,8 @@
     <td>
         <i class="fas fa-fw {{ $computador->tipo === 'notebook' ? 'fa-laptop text-info' : 'fa-desktop text-muted' }}"
            title="{{ $computador->tipo === 'notebook' ? 'Notebook' : 'Computador' }}"></i>
-        {{ $computador->marca ?? ($computador->tipo === 'notebook' ? 'Notebook' : 'Computador') }}
-        @if ($computador->modelo)<span class="sub ml-4">{{ $computador->modelo }}</span>@endif
+        {{ $computador->marca_exibida ?? ($computador->tipo === 'notebook' ? 'Notebook' : 'Computador') }}
+        @if ($computador->modelo_exibido)<span class="sub ml-4">{{ $computador->modelo_exibido }}</span>@endif
     </td>
     @if ($mostrarResponsavel)
         <td>{{ $computador->responsavel ?? '—' }}</td>

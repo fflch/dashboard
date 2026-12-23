@@ -56,7 +56,7 @@
                 <td>
                     @if ($computador)
                         <span class="text-success"><i class="fas fa-check"></i> computador ativo</span>
-                        <span class="sub">{{ $computador->responsavel ?? 'sem responsável' }}@if ($computador->modelo) · {{ trim($computador->marca . ' ' . $computador->modelo) }}@endif</span>
+                        <span class="sub">{{ $computador->responsavel ?? 'sem responsável' }}· {{ $computador->equipamento }}</span>
                     @elseif ($m->numpat)
                         <span class="text-warning">não está entre os computadores ativos</span>
                     @else

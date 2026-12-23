@@ -58,6 +58,72 @@ class Computador extends Model
         return Patrimonio::formatar($this->numpat);
     }
 
+    /**
+     * Fabricante e modelo que o Fleet informa, por patrimônio: [numpat => [fabricante, modelo]]. Report de
+     * hardware por cima dos hosts; textos genéricos de placa-mãe ("To Be Filled By O.E.M.") não contam.
+     * Lido uma vez por requisição.
+     */
+    public static function modelosDoFleet(): array
+    {
+        return once(function () {
+            $limpar = function ($texto) {
+                $texto = trim((string) $texto);
+                return $texto === '' || preg_match('/O\.?E\.?M|filled|system (product|manufacturer)|default string|^none$|^unknown$/i', $texto) ? null : $texto;
+            };
+            $modelos = [];
+            $guardar = function ($numpat, $fabricante, $modelo) use (&$modelos, $limpar) {
+                if ($numpat && ($modelo = $limpar($modelo))) {
+                    $modelos[$numpat] = [$limpar($fabricante), $modelo];
+                }
+            };
+            foreach (rescue(fn () => FleetHost::whereNotNull('numpat')->whereNotNull('modelo')->get(['numpat', 'fabricante', 'modelo']), collect(), false) as $h) {
+                $guardar($h->numpat, $h->fabricante, $h->modelo);
+            }
+            foreach (rescue(fn () => FleetResultado::where('report', config('dashboard.fleet_report_hardware'))->whereNotNull('numpat')->get(['numpat', 'colunas']), collect(), false) as $r) {
+                $guardar($r->numpat, $r->colunas['fabricante'] ?? null, $r->colunas['modelo'] ?? null);
+            }
+
+            return $modelos;
+        });
+    }
+
+    /** Fabricante para mostrar: o do Fleet, quando ele informa o modelo; senão a marca do patrimônio */
+    public function getMarcaExibidaAttribute(): ?string
+    {
+        $fleet = self::modelosDoFleet()[$this->numpat] ?? null;
+
+        return $fleet ? ($fleet[0] ?? $this->marca) : $this->marca;
+    }
+
+    /** Modelo para mostrar: o do Fleet, se houver; senão o do patrimônio */
+    public function getModeloExibidoAttribute(): ?string
+    {
+        return (self::modelosDoFleet()[$this->numpat] ?? null)[1] ?? $this->modelo;
+    }
+
+    /** "Dell Inc. OptiPlex 7010" (Fleet) ou "DELL OPTIPLEX 7010 MT" (patrimônio); sem nenhum, o tipo */
+    public function getEquipamentoAttribute(): string
+    {
+        return trim(($this->marca_exibida ?? '') . ' ' . ($this->modelo_exibido ?? '')) ?: ucfirst($this->tipo);
+    }
+
+    /** Patrimônios que aparecem no Fleet (hosts ou reports) */
+    public static function patrimoniosNoFleet(): array
+    {
+        return once(fn () => FleetResultado::whereNotNull('numpat')->distinct()->pluck('numpat')
+            ->merge(rescue(fn () => FleetHost::whereNotNull('numpat')->pluck('numpat'), collect(), false))
+            ->unique()->values()->all());
+    }
+
+    /**
+     * Identificada (conhecida): sabemos que está em uso porque tem registro de login no domínio ou está no Fleet.
+     * Estar só cadastrada no rede não conta.
+     */
+    public function scopeIdentificado($query)
+    {
+        return $query->where(fn ($q) => $q->whereNotNull('ultimo_login')->orWhereIn('numpat', self::patrimoniosNoFleet()));
+    }
+
     /** Idade em anos completos desde a aquisição */
     public function getIdadeAttribute(): ?int
     {

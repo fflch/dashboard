@@ -604,6 +604,9 @@ class ComputadorController extends Controller
             // no domínio = tem conta de máquina no samba (casou pelo nome)
             'computadores_dominio' => $base()->where('tipo', 'computador')->whereNotNull('samba_hostname')->count(),
             'notebooks_dominio' => $base()->where('tipo', 'notebook')->whereNotNull('samba_hostname')->count(),
+            // identificados = com login no domínio ou no Fleet (só no rede não conta)
+            'computadores_identificados' => $base()->where('tipo', 'computador')->identificado()->count(),
+            'notebooks_identificados' => $base()->where('tipo', 'notebook')->identificado()->count(),
             'com_antivirus' => $base()->whereNotNull('antivirus')->count(),
             'computadores_antivirus' => $base()->where('tipo', 'computador')->whereNotNull('antivirus')->count(),
             'notebooks_antivirus' => $base()->where('tipo', 'notebook')->whereNotNull('antivirus')->count(),

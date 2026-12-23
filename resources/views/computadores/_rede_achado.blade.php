@@ -14,7 +14,7 @@
                 <span class="sub d-inline" title="Como está cadastrado no rede">({{ $a['patrimonio'] }})</span>
             @endif
             @if ($c = $computadores[$a['numpat']] ?? null)
-                <span class="sub">{{ trim(($c->marca ?? '') . ' ' . ($c->modelo ?? '')) ?: ucfirst($c->tipo) }} · responsável {{ $c->responsavel ?? '—' }}</span>
+                <span class="sub">{{ $c->equipamento }} · responsável {{ $c->responsavel ?? '—' }}</span>
             @else
                 <span class="badge badge-secondary ml-1">não é computador ativo</span>
             @endif

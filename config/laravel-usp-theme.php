@@ -38,6 +38,11 @@ $menu = [
                 'url' => config('app.url') . '/admin/patrimonios',
                 'can' => 'admin',
             ],
+            [
+                'text' => '<i class="fas fa-eye-slash"></i> Máquinas ignoradas',
+                'url' => config('app.url') . '/admin/dominio-ignorados',
+                'can' => 'admin',
+            ],
         ],
     ],
 ];

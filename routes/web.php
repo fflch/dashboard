@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\IndexController;
 use App\Http\Controllers\ComputadorController;
 use App\Http\Controllers\Admin\LoginController;
+use App\Http\Controllers\Admin\DominioIgnoradoController;
 use App\Http\Controllers\Admin\InvestigacaoController;
 use App\Http\Controllers\Admin\PatrimonioMapeamentoController;
 
@@ -32,5 +33,8 @@ Route::middleware(['auth', 'can:admin'])->prefix('admin')->name('admin.')->group
     Route::get('/patrimonios', [PatrimonioMapeamentoController::class, 'index'])->name('patrimonios.index');
     Route::post('/patrimonios', [PatrimonioMapeamentoController::class, 'store'])->name('patrimonios.store');
     Route::delete('/patrimonios/{id}', [PatrimonioMapeamentoController::class, 'destroy'])->whereNumber('id')->name('patrimonios.destroy');
+    Route::get('/dominio-ignorados', [DominioIgnoradoController::class, 'index'])->name('dominio-ignorados.index');
+    Route::post('/dominio-ignorados', [DominioIgnoradoController::class, 'store'])->name('dominio-ignorados.store');
+    Route::delete('/dominio-ignorados/{id}', [DominioIgnoradoController::class, 'destroy'])->whereNumber('id')->name('dominio-ignorados.destroy');
     Route::get('/logins/{codpes}/excel', [LoginController::class, 'exportar'])->whereNumber('codpes')->name('logins.exportar');
 });

@@ -2,7 +2,6 @@
 
 namespace App\Support;
 
-use App\Models\Computador;
 use App\Models\DominioComputador;
 use App\Models\FleetHost;
 use App\Models\FleetResultado;
@@ -124,25 +123,6 @@ class PatrimonioNaRede
         return array_diff_key($mapa, $ambiguos);
     }
 
-    /**
-     * O modelo que o Fleet informa parece com a marca/modelo do patrimônio? Compara as palavras com dígito
-     * (ex.: "OptiPlex 7010" e "DELL OPTIPLEX 7010 MT": 7010). Null quando falta um dos dois.
-     */
-    public static function modeloConfere(?string $modeloFleet, ?Computador $computador): ?bool
-    {
-        $patrimonio = trim(($computador?->marca ?? '') . ' ' . ($computador?->modelo ?? ''));
-        if (!$modeloFleet || $patrimonio === '') {
-            return null;
-        }
-        $palavras = fn (string $t) => array_filter(preg_split('/[^a-z0-9]+/', mb_strtolower($t)), fn ($p) => preg_match('/\d/', $p) && strlen($p) >= 3);
-        $doFleet = $palavras($modeloFleet);
-        if (!$doFleet) {
-            return null;
-        }
-
-        return (bool) array_intersect($doFleet, $palavras($patrimonio));
-    }
-
     /** Fleet primeiro (MAC e IP), depois as do domínio que não estão no Fleet (IP do DNS) */
     private static function candidatas(): Collection
     {
@@ -191,7 +171,7 @@ class PatrimonioNaRede
 
         $limite = now()->subDays(self::DIAS_DNS);
         foreach ($dominio as $d) {
-            if (isset($noFleet[$d->id]) || $d->controlador || !self::ip($d->ip)) {
+            if (isset($noFleet[$d->id]) || $d->ignorado || !self::ip($d->ip)) {
                 continue;
             }
             // registro do DNS recente; sem data (estático), vale se a máquina logou no domínio há pouco

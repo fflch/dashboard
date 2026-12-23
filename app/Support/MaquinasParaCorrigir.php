@@ -8,6 +8,7 @@ use App\Models\DominioComputador;
 use App\Models\FleetHost;
 use App\Models\FleetResultado;
 use App\Models\Login;
+use App\Models\PatrimonioMapeamento;
 use App\Models\Pessoa;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
@@ -15,20 +16,27 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Máquinas cujo nome não é um patrimônio ativo (aba "Necessário ação"):
  * - as do Fleet: estão no domínio com o nome errado e precisam ser renomeadas na própria máquina;
- * - as do domínio samba que nem estão no Fleet: candidatas a sair do domínio.
- * O controlador do domínio nunca aparece.
+ * - as que só têm patrimônio pelo mapeamento (nome fora do padrão, ex.: "049951"): o resto do dashboard usa o
+ *   mapeamento, mas aqui elas aparecem para corrigir o nome;
+ * - as do domínio samba que nem estão no Fleet: candidatas a sair do domínio, menos as que têm no nome o patrimônio
+ *   de outro bem ativo (não é computador nem notebook): o número foi digitado errado e o nome precisa ser corrigido.
+ * Os controladores do domínio e as máquinas ignoradas pelo admin (DominioIgnorado) nunca aparecem.
  */
 class MaquinasParaCorrigir
 {
     /** Grupos, na ordem em que aparecem */
     public const GRUPOS = [
-        'pessoa' => 'Usadas por pessoas',
+        'pessoa' => 'Corrigir o nome no domínio',
         'generica' => 'Só com contas genéricas',
         'sem_login' => 'No Fleet, sem login registrado',
+        'outro_bem' => 'Só no domínio, com o patrimônio de outro bem no nome (ativo, mas não é computador nem notebook): digitado errado, corrigir o nome',
         'repetida' => 'Conta repetida no domínio: a mesma máquina tem outra conta, mais recente; candidatas a sair do domínio',
-        'dominio_conhecido' => 'Só no domínio, com patrimônio conhecido (baixado ou que não é computador): candidatas a sair do domínio',
-        'dominio' => 'Só no domínio, sem patrimônio válido no nome: candidatas a sair do domínio',
+        'dominio_conhecido' => 'Só no domínio, com patrimônio conhecido (baixado, por exemplo): candidatas a sair do domínio',
+        'dominio' => 'Só no domínio, sem patrimônio válido no nome e sem login da máquina há 6 meses ou mais: candidatas a sair do domínio',
     ];
+
+    /** Só no domínio, sem patrimônio no nome nem no rede: com login da máquina nesse tempo, está em uso e o nome deve ser corrigido */
+    public const MESES_LOGIN_RECENTE = 6;
 
     /** Quantas são, sem calcular quem usou cada uma (para o número da aba) */
     public static function contar(): int
@@ -57,11 +65,16 @@ class MaquinasParaCorrigir
                     return $ordem[$a->grupo] <=> $ordem[$b->grupo];
                 }
                 // só no domínio: nunca logou primeiro, depois o login mais antigo (como na aba do domínio)
+                if ($a->grupo === 'outro_bem') {
+                    // corrigir o nome: login da máquina mais recente primeiro (as em uso)
+                    return [(string) $b->dominio->ultimo_login, $a->nome] <=> [(string) $a->dominio->ultimo_login, $b->nome];
+                }
                 if (in_array($a->grupo, ['repetida', 'dominio_conhecido', 'dominio'])) {
                     return [(string) $a->dominio->ultimo_login, $a->nome] <=> [(string) $b->dominio->ultimo_login, $b->nome];
                 }
-                // as demais: uso mais recente primeiro
-                return [(string) $b->ultimo, $a->nome] <=> [(string) $a->ultimo, $b->nome];
+                // as demais: uso mais recente primeiro (login de pessoa ou, se não houver, da máquina no domínio)
+                $uso = fn ($m) => (string) ($m->ultimo ?? $m->dominio?->ultimo_login?->format('Y-m-d H:i:s'));
+                return [$uso($b), $a->nome] <=> [$uso($a), $b->nome];
             })
             ->values();
     }
@@ -79,6 +92,20 @@ class MaquinasParaCorrigir
             $porNome[mb_strtolower($d->hostname)] ??= $d;
             $porNome[mb_strtolower($d->conta)] ??= $d;
         }
+
+        // Nomes que só têm patrimônio pelo mapeamento (automático ou do admin; os do rede vêm à parte, em anexarPatrimonioDoRede):
+        // o resto do dashboard usa o mapeamento, mas o nome está fora do padrão e precisa ser corrigido
+        $mapas = rescue(fn () => PatrimonioMapeamento::whereNotNull('numpat')->where('origem', '!=', PatrimonioMapeamento::ORIGEM_REDE)
+            ->pluck('numpat', 'nome')->map(fn ($n) => (int) $n)->all(), [], false);
+        $mapeado = function (...$nomes) use ($mapas, $valido) {
+            foreach (array_filter($nomes) as $nome) {
+                $numpat = $mapas[Patrimonio::chave($nome)] ?? null;
+                if ($numpat && $valido($numpat)) {
+                    return $numpat;
+                }
+            }
+            return null;
+        };
 
         // Hosts do Fleet: os cadastrados e, se a tabela ainda estiver vazia, os que aparecem nos reports
         $hosts = [];
@@ -109,14 +136,16 @@ class MaquinasParaCorrigir
             if ($d) {
                 $noFleet[$d->id] = true;
             }
-            if ($valido($h->numpat) || $d?->controlador) {
+            $doMapeamento = $mapeado($h->nome);
+            if ((!$doMapeamento && $valido($h->numpat)) || $d?->ignorado) {
                 continue;
             }
             $maquinas->push((object) [
                 'nome' => $h->nome,
                 'fleet' => $h,
                 'dominio' => $d,
-                'numpat' => $h->numpat,
+                'numpat' => $doMapeamento ? null : $h->numpat,
+                'mapeado' => $doMapeamento,
                 'redes' => [],
                 'usuarios' => [],
                 'ultimo' => null,
@@ -127,7 +156,7 @@ class MaquinasParaCorrigir
         // Mesma máquina (patrimônio ativo) com mais de uma conta no domínio: fica a que está no Fleet ou, se
         // nenhuma estiver, a de login mais recente; as outras são repetidas
         $repetidas = [];
-        $grupos = $dominio->filter(fn ($d) => $valido($d->numpat_nome) && !$d->controlador)->groupBy(fn ($d) => $d->numpat_nome)->filter(fn ($g) => $g->count() > 1);
+        $grupos = $dominio->filter(fn ($d) => $valido($d->numpat_nome) && !$d->ignorado)->groupBy(fn ($d) => $d->numpat_nome)->filter(fn ($g) => $g->count() > 1);
         foreach ($grupos as $doPatrimonio) {
             $principal = $doPatrimonio->sortByDesc(fn ($d) => [isset($noFleet[$d->id]), (string) $d->ultimo_login, (string) $d->criado_em])->first();
             foreach ($doPatrimonio as $d) {
@@ -156,19 +185,28 @@ class MaquinasParaCorrigir
                 ]);
                 continue;
             }
-            if (isset($noFleet[$d->id]) || $d->controlador || $valido($d->numpat_nome)) {
+            // o nome atual (cn) já certo basta, mesmo que a conta tenha ficado com o nome antigo
+            $doMapeamento = $valido(Patrimonio::extrair($d->hostname)) ? null : $mapeado($d->conta, $d->hostname);
+            if (isset($noFleet[$d->id]) || $d->ignorado || (!$doMapeamento && $valido($d->numpat_nome))) {
                 continue;
             }
             $maquinas->push((object) [
                 'nome' => $d->hostname,
                 'fleet' => null,
                 'dominio' => $d,
-                'numpat' => $d->numpat_nome,
+                'numpat' => $doMapeamento ? null : $d->numpat_nome,
+                'mapeado' => $doMapeamento,
                 'redes' => [],
                 'usuarios' => [],
                 'ultimo' => null,
                 'grupo' => 'dominio',
             ]);
+        }
+
+        $computadores = Computador::whereIn('numpat', $maquinas->pluck('mapeado')->filter()->unique())->get()->keyBy('numpat');
+        foreach ($maquinas as $m) {
+            $m->mapeado ??= null;
+            $m->computador_mapeado = $m->mapeado ? ($computadores[$m->mapeado] ?? null) : null;
         }
 
         return $maquinas;
@@ -286,8 +324,13 @@ class MaquinasParaCorrigir
             $m->grupo = match (true) {
                 $m->grupo === 'repetida' => 'repetida',
                 (bool) array_filter(array_keys($usuarios), 'is_int') => 'pessoa',
+                // o rede ou o mapeamento dizem qual é o patrimônio: é só corrigir o nome
+                (bool) $m->rede?->numpat_rede, (bool) $m->mapeado => 'pessoa',
                 (bool) $usuarios => 'generica',
                 (bool) $m->fleet => 'sem_login',
+                (bool) $m->dominio?->outro_bem => 'outro_bem',
+                // sem patrimônio válido no nome nem no rede, mas com login recente da máquina: está em uso, corrigir o nome
+                $m->dominio && !$m->dominio->patrimonio_conhecido && $m->dominio->ultimo_login?->gte(now()->subMonths(self::MESES_LOGIN_RECENTE)) => 'pessoa',
                 default => $m->dominio?->patrimonio_conhecido ? 'dominio_conhecido' : 'dominio',
             };
         }

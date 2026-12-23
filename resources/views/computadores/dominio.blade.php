@@ -69,7 +69,7 @@
             <tr>
                 <th>Máquina</th>
                 <th>Patrimônio no nome</th>
-                <th>Último login</th>
+                <th title="Último login da própria máquina no domínio (lastLogonTimestamp). O domínio só atualiza essa data a cada 9 a 14 dias: pode estar até duas semanas atrasada.">Login da máquina</th>
                 <th>Entrou no domínio</th>
                 <th>Sistema operacional</th>
                 <th>Unidade organizacional</th>

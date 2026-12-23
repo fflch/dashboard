@@ -145,7 +145,7 @@
         </h2>
         @if ($equipamento)
             <div>
-                {{ trim(($equipamento->marca ?? '') . ' ' . ($equipamento->modelo ?? '')) ?: ucfirst($equipamento->tipo) }}
+                {{ $equipamento->equipamento }}
                 · responsável <strong>{{ $equipamento->responsavel ?? '—' }}</strong>
                 @if ($equipamento->setor)<span class="text-muted">({{ $equipamento->setor }})</span>@endif
             </div>
