@@ -10,6 +10,7 @@ use App\Models\Pessoa;
 use App\Models\RedeEquipamento;
 use App\Support\LoginsFleet;
 use App\Support\MaquinasParaCorrigir;
+use App\Support\Patrimonio;
 use App\Support\PatrimonioNaRede;
 use App\Support\QualidadeMaquina;
 use Illuminate\Database\Eloquent\Builder;
@@ -399,6 +400,8 @@ class ComputadorController extends Controller
             ->orderByDesc('ultimo_login')
             ->get();
 
+        $todasRede = PatrimonioNaRede::maquinas();
+
         return view('computadores.acao', [
             'maquinas' => $maquinas,
             'semFleet' => $semFleet,
@@ -406,16 +409,69 @@ class ComputadorController extends Controller
             'busca' => $busca,
             'fleetAtualizadoEm' => rescue(fn () => \App\Models\FleetHost::max('updated_at'), null, false),
             'dominioAtualizadoEm' => DominioComputador::max('updated_at'),
-        ] + $this->inconsistenciasRede($busca, $verMac));
+        ] + $this->inconsistenciasRede($todasRede, $busca, $verMac)
+          + $this->foraDoDominio($todasRede, $busca, $verMac));
+    }
+
+    /**
+     * Computadores ativos do patrimônio cadastrados no rede (com MAC, IP e rede) que não estão no domínio:
+     * nenhuma conta do domínio tem o patrimônio (nem pelo nome nem pelo mapeamento) e nenhuma máquina do
+     * domínio foi achada pelo MAC/IP desse cadastro. Ação: colocar no domínio.
+     */
+    private function foraDoDominio($maquinasRede, string $busca, bool $verMac): array
+    {
+        $cadastros = rescue(fn () => RedeEquipamento::whereNotNull('numpat')->whereNotNull('ip')->where('ip', '!=', '')
+            ->whereNotNull('rede')->where('rede', '!=', '')->get(), collect(), false)
+            ->filter(fn ($r) => $r->mac && Patrimonio::existe($r->numpat));
+
+        $noDominio = array_flip(DominioComputador::whereNotNull('numpat')->pluck('numpat')->all());
+        // MACs do rede já ligados a uma máquina do domínio (com outro nome): esses aparecem nas outras listas
+        $macsDoDominio = $maquinasRede->filter(fn ($m) => $m->dominio)
+            ->flatMap(fn ($m) => array_column($m->achados, 'mac'))->flip()->all();
+        $cadastros = $cadastros->reject(fn ($r) => isset($noDominio[$r->numpat]) || isset($macsDoDominio[$r->mac]));
+
+        // no Fleet: pelo patrimônio do nome ou pelo MAC/IP achado no rede
+        $fleet = [];
+        foreach (rescue(fn () => \App\Models\FleetHost::whereIn('numpat', $cadastros->pluck('numpat')->unique())->get(), collect(), false) as $h) {
+            $fleet[$h->numpat][$h->host_id] = $h;
+        }
+        foreach ($maquinasRede->filter(fn ($m) => $m->fleet) as $m) {
+            foreach ($m->achados as $a) {
+                if ($a['numpat'] && $cadastros->contains('mac', $a['mac'])) {
+                    $fleet[$a['numpat']][$m->fleet->host_id] = $m->fleet;
+                }
+            }
+        }
+
+        $computadores = Computador::whereIn('numpat', $cadastros->pluck('numpat')->unique())->get()->keyBy('numpat');
+        $lista = $cadastros->groupBy('numpat')
+            ->map(fn ($rs, $numpat) => (object) [
+                'computador' => $computadores[$numpat],
+                'cadastros' => $rs->sortBy('rede')->values(),
+                'fleet' => array_values($fleet[$numpat] ?? []),
+            ])
+            ->filter(fn ($c) => $c->computador)
+            ->sortBy(fn ($c) => [$c->fleet ? 0 : 1, mb_strtolower((string) $c->computador->responsavel), $c->computador->numpat])
+            ->values();
+
+        if ($busca !== '') {
+            $tem = fn ($texto) => $texto !== null && mb_stripos((string) $texto, $busca) !== false;
+            $numero = ltrim(preg_replace('/\D/', '', $busca), '0');
+            $lista = $lista->filter(fn ($c) => $tem($c->computador->responsavel) || $tem($c->computador->setor)
+                || ($numero !== '' && str_contains((string) $c->computador->numpat, $numero))
+                || $c->cadastros->contains(fn ($r) => $tem($r->ip) || $tem($r->rede) || $tem($r->patrimonio) || ($verMac && $tem($r->mac)))
+                || collect($c->fleet)->contains(fn ($h) => $tem($h->nome)))->values();
+        }
+
+        return ['foraDoDominio' => $lista];
     }
 
     /**
      * Inconsistências entre o nome das máquinas e o cadastro do rede.fflch.usp.br (MAC -> patrimônio): nome com
      * um patrimônio e rede com outro, rede sem patrimônio válido etc. Seção da página Necessário ação.
      */
-    private function inconsistenciasRede(string $busca, bool $verMac): array
+    private function inconsistenciasRede($todas, string $busca, bool $verMac): array
     {
-        $todas = PatrimonioNaRede::maquinas();
         $ordem = array_flip(array_keys(PatrimonioNaRede::SITUACOES));
         $maquinas = $todas->filter(fn ($m) => isset($ordem[$m->situacao]))
             ->sortBy(fn ($m) => [$ordem[$m->situacao], mb_strtolower($m->nome)])

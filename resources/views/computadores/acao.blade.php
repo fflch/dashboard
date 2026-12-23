@@ -227,6 +227,8 @@
 
 @include('computadores._inconsistencias_rede')
 
+@include('computadores._fora_dominio')
+
 {{-- Computadores do patrimônio com login no domínio, mas fora do Fleet --}}
 @php($linkMeses = fn ($m) => route('computadores.acao', array_filter(['busca' => $busca, 'meses' => $m], fn ($v) => $v !== null && $v !== '')) . '#sem-fleet')
 <h2 class="h5 mt-4" id="sem-fleet" data-ancora="Login no domínio, sem Fleet" data-ancora-contagem="{{ $semFleet->count() }}">

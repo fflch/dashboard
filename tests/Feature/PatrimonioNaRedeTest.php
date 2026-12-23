@@ -131,9 +131,40 @@ class PatrimonioNaRedeTest extends TestCase
         $this->assertStringNotContainsString('74:5D:22:5C:E3:B0', $html); // MAC só para admin
 
         // resolvido não é inconsistência: aparece só na tabela de cima
-        $this->assertStringNotContainsString('DESKTOP-A4093RS', substr($secao, 0, strpos($secao, 'id="sem-fleet"')));
+        $this->assertStringNotContainsString('DESKTOP-A4093RS', substr($secao, 0, strpos($secao, 'id="fora-dominio"')));
 
         $this->get('/computadores/rede?busca=x')->assertRedirect('/computadores/acao?busca=x#rede');
+    }
+
+    public function test_no_rede_com_patrimonio_ativo_mas_fora_do_dominio(): void
+    {
+        // no domínio pelo nome: não entra
+        DominioComputador::create(['hostname' => '008-048587', 'conta' => '008-048587', 'numpat' => 8048587, 'dn' => 'CN=008-048587,CN=Computers,DC=x']);
+        $this->rede('AA:00:00:00:00:01', '008.048587', '10.84.0.20');
+        // no rede com MAC, IP e rede, fora do domínio: entra
+        $this->rede('AA:00:00:00:00:02', '008.044450', '10.84.0.21');
+        // sem IP: não entra
+        $this->rede('AA:00:00:00:00:03', '200.097848');
+        // no domínio com outro nome, achado pelo IP do DNS: não entra (está nas outras listas)
+        DominioComputador::create(['hostname' => 'DESKTOP-ZZZ', 'conta' => 'DESKTOP-ZZZ', 'numpat' => null,
+            'ip' => '10.84.0.9', 'ip_registrado_em' => now()->subDays(3), 'dn' => 'CN=DESKTOP-ZZZ,CN=Computers,DC=x']);
+        $this->rede('AA:00:00:00:00:04', '008.041487', '10.84.0.9');
+        // patrimônio que não é computador ativo: não entra
+        $this->rede('AA:00:00:00:00:05', '008.000001', '10.84.0.22');
+
+        $html = $this->get('/computadores/acao')->assertOk()->assertSee('No rede, mas fora do domínio')->getContent();
+        $secao = substr($html, strpos($html, 'id="fora-dominio"'), strpos($html, 'id="sem-fleet"') - strpos($html, 'id="fora-dominio"'));
+
+        $this->assertStringContainsString('008.044450', $secao);
+        $this->assertStringContainsString('10.84.0.21', $secao);
+        $this->assertStringContainsString('Colocar no domínio', $secao);
+        $this->assertStringContainsString('008-044450', $secao);
+        foreach (['008.048587', '200.097848', '008.041487', '008.000001'] as $fora) {
+            $this->assertStringNotContainsString($fora, $secao);
+        }
+        $this->assertStringNotContainsString('AA:00:00:00:00:02', $secao); // MAC só para admin
+
+        $this->get('/computadores/acao?busca=10.84.0.21')->assertSee('008.044450');
     }
 
     public function test_sync_copia_o_rede_e_grava_os_mapeamentos(): void
